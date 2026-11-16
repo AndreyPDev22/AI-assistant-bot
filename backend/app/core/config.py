@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     s3_secret_access_key: SecretStr | None = None
     s3_addressing_style: Literal["auto", "path", "virtual"] = "auto"
     s3_presigned_url_expire_seconds: int = Field(default=900, ge=60, le=3600)
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-2.0-flash"
     allowed_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
