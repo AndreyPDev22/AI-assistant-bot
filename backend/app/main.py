@@ -65,6 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth_router, prefix="/api")
     app.include_router(users_router, prefix="/api")
+    app.include_router(chats_router)
+
 
     @app.get("/api/health", tags=["Служебные"], response_model=Envelope[dict[str, str]])
     def health():
