@@ -10,6 +10,8 @@ from app.auth.models import AuthSession as AuthSession
 from app.auth.models import RefreshToken as RefreshToken
 
 from app.users.models import User as User
+from app.chats.models import Chat as Chat
+from app.chats.models import Message as Message
 
 config = context.config
 if config.config_file_name:

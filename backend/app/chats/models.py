@@ -23,7 +23,7 @@ class Chat(Base):
         nullable=False,
     )
 
-    messages = relationship("Message", back_populates="chat", cascade="all, delete-orphan")
+    messages = relationship("Message", back_populates="chat", cascade="all, delete-orphan", order_by="Message.created_at")
 
 
 class Message(Base):

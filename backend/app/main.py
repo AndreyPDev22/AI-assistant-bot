@@ -4,6 +4,9 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import APIKeyHeader
 
+from app.ai.brain import AIBrain
+from app.ai.retriever import KnowledgeRetriever
+from app.chats.router import router as chats_router
 from app.core.config import Settings, get_settings
 from app.core.csrf import CSRFMiddleware
 from app.core.database import create_session_factory
@@ -27,6 +30,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             session_factory.kw["bind"].dispose()
             app.state.photo_storage.close()
+            if getattr(app.state, "brain", None) and app.state.brain.retriever:
+                app.state.brain.retriever.client.close()
 
     app = FastAPI(
         title="AI Assistant API",
@@ -45,6 +50,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.photo_storage = S3PhotoStorage(settings)
+
+    retriever = None
+    if settings.qdrant_url and settings.qdrant_api_key:
+        retriever = KnowledgeRetriever(
+            qdrant_url=settings.qdrant_url,
+            qdrant_api_key=settings.qdrant_api_key.get_secret_value(),
+            collection_name=settings.qdrant_collection,
+        )
+
+    app.state.brain = (
+        AIBrain(
+            api_key=settings.gemini_api_key.get_secret_value(),
+            model_name=settings.gemini_model,
+            retriever=retriever,
+        )
+        if settings.gemini_api_key
+        else None
+    )
+
     register_error_handlers(app)
     app.add_middleware(CSRFMiddleware, allowed_origins=settings.allowed_origins)
     app.add_middleware(
