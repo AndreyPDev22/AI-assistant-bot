@@ -10,6 +10,7 @@
     <input
       :id
       v-model="value"
+      v-maska="maskOptions"
       :class="[
         'base-input__input',
         `base-input__input--${size}`,
@@ -50,6 +51,7 @@ const {
   description = '',
   errorText = '',
   size = InputSize.MD,
+  onlyRussian = false,
 } = defineProps<{
   id: string;
   name: string;
@@ -60,11 +62,25 @@ const {
   optional?: boolean;
   size?: InputSize;
   errorText?: string;
+  onlyRussian?: boolean;
 }>();
 
 const value = defineModel<string>({ default: '' });
 
 const descriptionId = computed(() => `${id}-description`);
+const maskOptions = computed(() =>
+  onlyRussian
+    ? {
+        mask: 'R',
+        tokens: {
+          R: {
+            pattern: /[А-Яа-яЁё]/,
+            multiple: true,
+          },
+        },
+      }
+    : undefined,
+);
 </script>
 
 <style lang="scss" scoped>

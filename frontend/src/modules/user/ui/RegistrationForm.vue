@@ -16,6 +16,7 @@
         v-model="lastName"
         name="last_name"
         required
+        only-russian
         :placeholder="$t('auth.registrationForm.fields.lastName.placeholder')"
         :error-text="errors.lastName"
       />
@@ -24,6 +25,7 @@
         v-model="firstName"
         name="first_name"
         required
+        only-russian
         :placeholder="$t('auth.registrationForm.fields.firstName.placeholder')"
         :error-text="errors.firstName"
       />
@@ -32,6 +34,7 @@
         v-model="middleName"
         name="middle_name"
         optional
+        only-russian
         :placeholder="$t('auth.registrationForm.fields.middleName.placeholder')"
         :error-text="errors.middleName"
       />

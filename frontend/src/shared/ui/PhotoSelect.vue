@@ -92,6 +92,12 @@ function onChange(event: Event) {
     object-fit: cover;
   }
 
+  &__placeholder,
+  &__edit {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
   &__placeholder {
     width: 56px;
     height: 72px;

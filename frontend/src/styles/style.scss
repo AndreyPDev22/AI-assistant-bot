@@ -111,3 +111,9 @@ body {
   overflow-x: hidden;
   background: var(--background-color);
 }
+
+*[class*='logo'],
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}

@@ -1,6 +1,9 @@
 <template>
   <div :class="['chat', { 'chat--empty': isEmptyMessagesList }]">
-    <div class="chat__messages">
+    <div
+      ref="messagesContainer"
+      class="chat__messages"
+    >
       <Suspense
         @pending="isMessagesLoaded = false"
         @resolve="isMessagesLoaded = true"
@@ -35,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, useTemplateRef, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, useTemplateRef, onBeforeUnmount, nextTick } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import { toast } from 'vue3-toastify';
@@ -66,6 +69,7 @@ const chatStore = useChatStore();
 const { user } = storeToRefs(useUserStore());
 
 const messageInput = useTemplateRef('messageInput');
+const messagesContainer = useTemplateRef<HTMLElement>('messagesContainer');
 
 const isMessagesLoaded = ref(false);
 const isSendingMessage = ref(false);
@@ -76,13 +80,28 @@ const isEmptyMessagesList = computed(() => {
 });
 
 watch(
+  () => chatStore.messages.length,
+  async () => {
+    await nextTick();
+    scrollToBottom();
+  },
+);
+
+watch(
   () => chatId,
-  (newChatId) => {
+  async (newChatId) => {
     if (pollingChatId && pollingChatId !== newChatId) {
       stopPolling();
     }
+    await nextTick();
+    scrollToBottom();
   },
 );
+
+watch(isAwaitingAssistant, async () => {
+  await nextTick();
+  scrollToBottom();
+});
 
 onBeforeUnmount(() => {
   stopPolling();
@@ -183,6 +202,12 @@ async function sendMessage(payload: MessagePayload) {
   );
 
   startPolling(response.chatId, knownAssistantIds);
+}
+
+function scrollToBottom() {
+  const el = messagesContainer.value;
+  if (!el) return;
+  el.scrollTop = el.scrollHeight;
 }
 </script>
 

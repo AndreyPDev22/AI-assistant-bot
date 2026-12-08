@@ -66,6 +66,8 @@ const selected = defineModel<string>();
     right: 15px;
 
     pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
 }
 </style>

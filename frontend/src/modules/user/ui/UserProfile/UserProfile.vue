@@ -2,7 +2,6 @@
   <section class="user-profile">
     <PhotoSelect
       v-model="photo"
-      :preview="profilePhoto"
       class="user-profile__photo"
     />
     <h3 class="user-profile__name">{{ fullName }}</h3>
@@ -84,7 +83,7 @@ defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { user, profilePhoto, fullName, logout, updateSettings, updatePhoto } = useUserStore();
+const { user, fullName, logout, updateSettings, updatePhoto } = useUserStore();
 
 if (!user) {
   throw new Error('Пользователь не авторизован');

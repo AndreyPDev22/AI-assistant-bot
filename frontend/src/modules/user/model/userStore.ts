@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 
 import { applyTheme } from '@/shared/lib/theme';
+import { AppTheme } from '@/shared/config/appTheme';
 
 import DEFAULT_USER_IMAGE from '@/shared/assets/user.svg';
 
@@ -76,6 +77,7 @@ export const useUserStore = defineStore('auth', () => {
 
   async function logout() {
     await userApi.logout();
+    applyTheme(AppTheme.LIGHT);
 
     user.value = null;
     isAuthenticated.value = false;
