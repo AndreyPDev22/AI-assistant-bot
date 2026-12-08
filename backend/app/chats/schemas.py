@@ -11,14 +11,19 @@ class FileSchema(BaseModel):
     url: str
 
 
+class AttachedFileTextSchema(BaseModel):
+    name: str
+    content: str
+
+
 class MessageBase(BaseModel):
-    sender_role: str = Field(..., pattern="^(user|assistant)$")
+    sender_role: str = Field(default="user", pattern="^(user|assistant)$")
     text: str
     files: Optional[List[FileSchema]] = None
 
 
 class MessageCreate(MessageBase):
-    pass
+    attached_files: Optional[List[AttachedFileTextSchema]] = None
 
 
 class MessageOut(MessageBase):
@@ -43,16 +48,6 @@ class ChatOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     is_favorite: bool
-
-    class Config:
-        from_attributes = True
-
-
-class ChatListOut(BaseModel):
-    id: UUID
-    is_favorite: bool
-    created_at: datetime
-    updated_at: datetime
 
     class Config:
         from_attributes = True

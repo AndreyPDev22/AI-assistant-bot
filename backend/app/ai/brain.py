@@ -1,27 +1,46 @@
+import asyncio
 import json
+import logging
+import random
 from pathlib import Path
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
+from app.ai.retriever import KnowledgeRetriever
 from app.ai.tools import Tools
+
+logger = logging.getLogger(__name__)
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
 
 class AIBrain:
-    def __init__(self, api_key: str, model_name: str = "gemini-2.0-flash"):
+    def __init__(
+            self,
+            api_key: str,
+            model_name: str = "gemini-4-hydrogen",
+            retriever: KnowledgeRetriever | None = None,
+            fallback_model: str | None = "gemini-3.1-flash-lite",
+    ):
         self.client = genai.Client(api_key=api_key)
         self.model_name = model_name
+        self.fallback_model = fallback_model if fallback_model != model_name else None
+        self.retriever = retriever
 
         prompt_path = Path(__file__).parent / "prompts" / "ai_request.json"
         with open(prompt_path, "r", encoding="utf-8") as f:
             self.spec = json.load(f)
 
         sys_data = self.spec["system_instructions"]
-        output_schema_str = json.dumps(
-            self.spec.get("output_schema", {}), ensure_ascii=False, indent=2
-        )
+
         examples_str = json.dumps(
             self.spec.get("examples", []), ensure_ascii=False, indent=2
+        )
+        input_schema_str = json.dumps(
+            self.spec.get("input_schema", {}), ensure_ascii=False, indent=2
+        )
+        output_schema_str = json.dumps(
+            self.spec.get("output_schema", {}), ensure_ascii=False, indent=2
         )
 
         self.system_instruction = (
@@ -33,20 +52,46 @@ class AIBrain:
             "АЛГОРИТМ РАБОТЫ:\n- "
             + "\n- ".join(sys_data["execution_algorithm"])
             + "\n\n"
+            f"СХЕМА ВХОДНОГО JSON (INPUT_SCHEMA):\n{input_schema_str}\n\n"
             f"ОБЯЗАТЕЛЬНАЯ СХЕМА ВЫХОДНОГО JSON (OUTPUT_SCHEMA):\n{output_schema_str}\n\n"
             f"ЭТАЛОННЫЕ ПРИМЕРЫ ВЫПОЛНЕНИЯ (FEW-SHOT EXAMPLES):\n{examples_str}"
         )
 
     async def ask(
-        self,
-        query: str,
-        documents: list[dict],
-        chat_history: list[dict] | None = None,
+            self,
+            query: str,
+            documents: list[dict] | None = None,
+            chat_history: list[dict] | None = None,
+            attached_files: list[dict] | None = None,
     ) -> dict:
+
+        clean_attachments = []
+        if attached_files:
+            per_file_limit = max(3_000, 30_000 // len(attached_files))
+            for idx, f in enumerate(attached_files, 1):
+                raw_text = (f.get("content") or f.get("text") or "").strip()
+                if raw_text:
+                    clean_attachments.append({
+                        "name": f.get("name") or f"file_{idx}",
+                        "content": raw_text[:per_file_limit],
+                    })
+
+        if documents is None:
+            if self.retriever:
+                search_queries = await self._build_search_queries(
+                    query=query,
+                    chat_history=chat_history,
+                    attached_files=clean_attachments,
+                )
+                documents = await self.retriever.search(search_queries) if search_queries else []
+            else:
+                documents = []
+
         payload = {
             "query": query,
             "chat_history": chat_history or [],
             "documents": documents,
+            "user_attached_files": clean_attachments,
         }
 
         config = types.GenerateContentConfig(
@@ -55,10 +100,107 @@ class AIBrain:
             temperature=0.2,
         )
 
-        response = await self.client.aio.models.generate_content(
-            model=self.model_name,
+        response = await self._generate_with_retry(
             contents=json.dumps(payload, ensure_ascii=False),
             config=config,
         )
 
-        return Tools.safe_parse_json(response.text or "{}")
+        result = Tools.safe_parse_json(response.text or "{}")
+
+        if result.get("status") == "answered" and documents:
+            used_id = result.get("used_file_id")
+            fallback = None if clean_attachments else documents[0]
+            matched = next((d for d in documents if d["id"] == used_id), fallback)
+
+            if matched and matched.get("source_url"):
+                source_url = matched["source_url"]
+                result["source_url"] = source_url
+                if source_url not in (result.get("answer") or ""):
+                    result["answer"] = (
+                        f"{result['answer']}\n\n"
+                        f"📎 **Источник:** [{matched['title']}]({source_url})"
+                    )
+            else:
+                result.setdefault("source_url", None)
+        else:
+            result.setdefault("source_url", None)
+
+        return result
+
+    async def _generate_with_retry(
+            self,
+            contents: str,
+            config: types.GenerateContentConfig,
+            max_attempts: int = 4,
+    ):
+        models_to_try = [self.model_name]
+        if self.fallback_model:
+            models_to_try.append(self.fallback_model)
+
+        last_exc: Exception | None = None
+        for model in models_to_try:
+            for attempt in range(max_attempts):
+                try:
+                    return await self.client.aio.models.generate_content(
+                        model=model,
+                        contents=contents,
+                        config=config,
+                    )
+                except errors.APIError as e:
+                    last_exc = e
+                    if e.code not in RETRYABLE_STATUS_CODES:
+                        raise
+                    if attempt < max_attempts - 1:
+                        delay = (2 ** attempt) + random.uniform(0, 0.5)
+                        logger.warning(
+                            "Gemini %s вернул %s (попытка %d/%d), повтор через %.1fс",
+                            model, e.code, attempt + 1, max_attempts, delay,
+                        )
+                        await asyncio.sleep(delay)
+                    else:
+                        logger.warning("Gemini %s исчерпал попытки (%s)", model, e.code)
+
+        raise last_exc
+
+    async def _build_search_queries(
+            self,
+            query: str,
+            chat_history: list[dict] | None = None,
+            attached_files: list[dict] | None = None,
+    ) -> list[str]:
+        clean_q = query.strip()
+        if not clean_q:
+            return []
+
+        if len(clean_q) <= 50 and not chat_history and not attached_files:
+            return [clean_q]
+
+        rewrite_prompt = (
+            "Выдели из сообщения студента 1–3 коротких, точных поисковых запроса для базы знаний Московского Политеха.\n"
+            "Правила:\n"
+            "- Убери приветствия, эмоции, воду и слова про сами файлы ('посмотри файл', 'проверь документ' и т.п.).\n"
+            "- Если вопрос опирается на прошлый диалог (местоимения 'он', 'она', 'туда'), раскрой смысл из chat_history.\n"
+            "- Если тем несколько, сделай отдельный короткий запрос на каждую тему.\n"
+            "- Если поиск по базе вуза вообще не нужен (например, 'привет' или 'просто перескажи файл'), верни [].\n"
+            'Верни ТОЛЬКО JSON-массив строк, например: ["вход в СДО LMS", "материальная помощь"].\n\n'
+            f"chat_history: {json.dumps((chat_history or [])[-4:], ensure_ascii=False)}\n"
+            f"query: {clean_q}"
+        )
+
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            temperature=0.0,
+        )
+        try:
+            resp = await self._generate_with_retry(
+                contents=rewrite_prompt,
+                config=config,
+                max_attempts=2,
+            )
+            parsed = Tools.safe_parse_json(resp.text or "[]")
+            if isinstance(parsed, list):
+                return [str(q).strip() for q in parsed if str(q).strip()][:3]
+        except Exception as e:
+            logger.warning("Query rewrite не сработал (%s), ищем по исходному запросу", e)
+
+        return [clean_q]

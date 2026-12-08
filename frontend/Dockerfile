@@ -2,7 +2,7 @@ FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+RUN npm ci --ignore-scripts --legacy-peer-deps
 
 ARG VITE_USE_API_MOCK=false
 ENV VITE_USE_API_MOCK=$VITE_USE_API_MOCK
