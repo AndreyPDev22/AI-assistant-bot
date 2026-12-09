@@ -22,8 +22,6 @@ services:
       REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
-      # --- Тесты (не критично для прода, но пусть будет) ---
-      TEST_DATABASE_URL: ${TEST_DATABASE_URL}
       # --- S3 ---
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ADDRESSING_STYLE: ${S3_ADDRESSING_STYLE:-auto}

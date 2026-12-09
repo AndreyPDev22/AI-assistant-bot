@@ -1,4 +1,8 @@
 export default {
+  main: {
+    title: 'AI assistant for students',
+    shortTitle: 'AI assistant',
+  },
   chats: {
     enterRequest: 'Enter your request...',
     createChat: 'New chat',

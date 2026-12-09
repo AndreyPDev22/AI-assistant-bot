@@ -1,4 +1,8 @@
 export default {
+  main: {
+    title: 'AI-ассистент для студентов',
+    shortTitle: 'AI-ассистент',
+  },
   chats: {
     enterRequest: 'Введите запрос...',
     createChat: 'Новый чат',
@@ -51,7 +55,7 @@ export default {
           placeholder: 'Отчество',
         },
         group: {
-          placeholder: 'Имя',
+          placeholder: 'Группа',
           error: 'Номер группы в неверном формате',
           description: '(формат 261-321)',
         },
