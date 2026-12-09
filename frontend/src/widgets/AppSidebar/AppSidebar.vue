@@ -11,7 +11,7 @@
           alt=""
         />
       </button>
-      <h2 class="sidebar__title">AI-ассистент</h2>
+      <h2 class="sidebar__title">{{ $t('main.shortTitle') }}</h2>
       <button
         class="sidebar__close"
         aria-label="Скрыть боковую панель"

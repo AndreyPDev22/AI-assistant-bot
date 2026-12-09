@@ -123,6 +123,10 @@ onMounted(async () => {
     background: none;
 
     cursor: pointer;
+
+    img {
+      filter: none;
+    }
   }
 
   &__info {

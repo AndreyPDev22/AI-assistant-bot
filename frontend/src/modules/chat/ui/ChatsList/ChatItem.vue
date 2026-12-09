@@ -64,6 +64,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { toast } from 'vue3-toastify';
 import clickOutside from 'click-outside-vue3';
 
@@ -85,6 +86,8 @@ defineEmits<{
   close: [];
   navigate: [];
 }>();
+
+const router = useRouter();
 
 const vClickOutside = clickOutside.directive;
 
@@ -111,7 +114,9 @@ const chatActions = computed(() => [
         await chatStore.deleteChat(chat.id);
       } catch (err) {
         toast.error(err);
+        return;
       }
+      router.replace({ name: RouteNames.CHAT });
     },
   },
 ]);

@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
+import { vMaska } from 'maska/vue';
 
 import 'vue3-toastify/dist/index.css';
 
@@ -32,9 +33,13 @@ async function mountApp() {
   app.use(router);
   app.use(i18n);
 
+  app.directive('maska', vMaska);
+
   await router.isReady();
 
-  initTheme();
+  if (userStore.isAuthenticated) {
+    initTheme();
+  }
 
   app.mount('#app');
 }

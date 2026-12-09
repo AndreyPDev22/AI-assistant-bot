@@ -1,9 +1,12 @@
 <template>
   <div :class="['chat', { 'chat--empty': isEmptyMessagesList }]">
-    <div class="chat__messages">
+    <div
+      ref="messagesContainer"
+      class="chat__messages"
+    >
       <Suspense
         @pending="isMessagesLoaded = false"
-        @resolve="isMessagesLoaded = true"
+        @resolve="onMessagesResolved"
       >
         <ChatMessages
           v-if="chatId"
@@ -22,7 +25,7 @@
         src="@/shared/assets/star.svg"
         alt=""
       />
-      <h1 class="chat__welcome-title">AI-ассистент для студентов</h1>
+      <h1 class="chat__welcome-title">{{ $t('main.title') }}</h1>
     </div>
 
     <MessageInput
@@ -35,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, useTemplateRef, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, useTemplateRef, onBeforeUnmount, nextTick } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import { toast } from 'vue3-toastify';
@@ -66,6 +69,7 @@ const chatStore = useChatStore();
 const { user } = storeToRefs(useUserStore());
 
 const messageInput = useTemplateRef('messageInput');
+const messagesContainer = useTemplateRef<HTMLElement>('messagesContainer');
 
 const isMessagesLoaded = ref(false);
 const isSendingMessage = ref(false);
@@ -75,14 +79,20 @@ const isEmptyMessagesList = computed(() => {
   return !chatId || (isMessagesLoaded.value && !chatStore.messages.length);
 });
 
+watch(() => chatStore.messages.length, scrollToBottom);
+
 watch(
   () => chatId,
-  (newChatId) => {
+  async (newChatId) => {
     if (pollingChatId && pollingChatId !== newChatId) {
       stopPolling();
     }
+    scrollToBottom();
   },
+  { immediate: true },
 );
+
+watch(isAwaitingAssistant, scrollToBottom);
 
 onBeforeUnmount(() => {
   stopPolling();
@@ -128,10 +138,7 @@ function startPolling(targetChatId: string, knownAssistantIds: Set<string>) {
     if (newAssistantMessage) {
       if (!('Notification' in window)) {
         toast.error('Этот браузер не поддерживает уведомления.');
-        return;
-      }
-
-      if (Notification.permission !== 'granted') {
+      } else if (Notification.permission !== 'granted') {
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
           _createNotification(newAssistantMessage.text);
@@ -183,6 +190,20 @@ async function sendMessage(payload: MessagePayload) {
   );
 
   startPolling(response.chatId, knownAssistantIds);
+}
+
+async function scrollToBottom() {
+  await nextTick();
+  const el = messagesContainer.value;
+  if (!el) {
+    return;
+  }
+  el.scrollTop = el.scrollHeight;
+}
+
+async function onMessagesResolved() {
+  isMessagesLoaded.value = true;
+  await scrollToBottom();
 }
 </script>
 

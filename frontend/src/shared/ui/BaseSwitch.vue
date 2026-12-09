@@ -125,6 +125,9 @@ const checked = computed({
     background-color: var(--color-white);
 
     transition: transform 0.2s;
+
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   &__icon {

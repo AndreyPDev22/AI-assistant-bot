@@ -290,8 +290,8 @@ defineExpose({ clear });
     }
 
     &:focus-visible {
-      outline-offset: 4px;
-      border-radius: 8px;
+      outline: none;
+      border: none;
     }
 
     &::placeholder {

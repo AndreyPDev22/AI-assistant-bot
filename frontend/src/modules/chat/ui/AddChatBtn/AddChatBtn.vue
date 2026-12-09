@@ -36,6 +36,9 @@ defineEmits<{
     justify-content: center;
     align-items: center;
     gap: 11px;
+
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   img {
