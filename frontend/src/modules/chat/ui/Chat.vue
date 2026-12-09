@@ -82,6 +82,14 @@ const isEmptyMessagesList = computed(() => {
 watch(() => chatStore.messages.length, scrollToBottom);
 
 watch(
+  () => chatStore.messages.length,
+  async () => {
+    await nextTick();
+    scrollToBottom();
+  },
+);
+
+watch(
   () => chatId,
   async (newChatId) => {
     if (pollingChatId && pollingChatId !== newChatId) {
