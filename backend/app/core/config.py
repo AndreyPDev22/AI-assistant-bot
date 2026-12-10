@@ -17,13 +17,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     refresh_token_expire_days: int = Field(default=30, ge=1, le=90)
     cookie_secure: bool = False
-    s3_bucket: str | None = None
-    s3_endpoint_url: str | None = None
+    s3_endpoint_url: str = "http://minio:9000"
     s3_region: str = "us-east-1"
-    s3_access_key_id: SecretStr | None = None
-    s3_secret_access_key: SecretStr | None = None
-    s3_addressing_style: Literal["auto", "path", "virtual"] = "auto"
-    s3_presigned_url_expire_seconds: int = Field(default=900, ge=60, le=3600)
+    s3_bucket: str = "photos"
+    s3_access_key_id: SecretStr = SecretStr("minioadmin")
+    s3_secret_access_key: SecretStr = SecretStr("minioadmin123")
+    s3_addressing_style: str = "path"
+    s3_presigned_url_expire_seconds: int = 3600
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.8-flash"
     qdrant_url: str | None = None
@@ -92,7 +92,7 @@ class Settings(BaseSettings):
                 or parsed.query
                 or parsed.fragment
             ):
-                raise ValueError("S3_ENDPOINT_URL must be an HTTP(S) URL without credentials")
+                raise ValueError("S3 endpoint must be an HTTP(S) URL without credentials")
         return value
 
     @field_validator("s3_access_key_id", "s3_secret_access_key", mode="before")

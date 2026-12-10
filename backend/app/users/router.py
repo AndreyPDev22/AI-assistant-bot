@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import Response
 from starlette.status import (
     HTTP_201_CREATED,
     HTTP_307_TEMPORARY_REDIRECT,
@@ -60,11 +60,19 @@ def change_photo(
     return Envelope(data=public_user(update_photo(db, user, photo, storage)))
 
 
-@router.get("/me/photo", response_class=RedirectResponse)
+@router.get("/me/photo")
 def my_photo(user: CurrentUser, storage: PhotoStorage):
     if user.photo_key is None:
         raise HTTPException(HTTP_404_NOT_FOUND, "Фото не загружено")
-    return RedirectResponse(
-        storage.photo_url(user.photo_key),
-        status_code=HTTP_307_TEMPORARY_REDIRECT,
+
+    photo = storage.read_photo(user.photo_key)
+
+    return Response(
+        content=photo,
+        media_type="image/jpeg",
+        headers={
+            "Content-Disposition": "inline",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )

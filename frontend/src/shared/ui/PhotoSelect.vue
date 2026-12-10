@@ -22,6 +22,7 @@
     </span>
     <input
       class="photo-select__input"
+      name="photo"
       type="file"
       accept="image/*"
       aria-label="Изменить фото профиля"
@@ -33,8 +34,8 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from 'vue';
 
-const { preview = undefined } = defineProps<{
-  preview?: string;
+const { preview = null } = defineProps<{
+  preview?: string | null;
 }>();
 
 const photo = defineModel<File | null>({ default: null });

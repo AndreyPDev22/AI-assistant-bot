@@ -3,6 +3,7 @@
     <PhotoSelect
       v-model="photo"
       class="user-profile__photo"
+      :preview="user.photoUrl"
     />
     <h3 class="user-profile__name">{{ fullName }}</h3>
     <dl class="user-profile__settings">
