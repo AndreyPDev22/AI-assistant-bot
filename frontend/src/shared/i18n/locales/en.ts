@@ -70,14 +70,15 @@ export default {
       },
     },
   },
+  fileTooLarge: 'Files larger than 10 MB cannot be uploaded.',
   profile: {
     language: 'Language',
     theme: 'Theme',
     notifications: 'Notifications',
     languages: {
-      ru: 'Russian',
-      en: 'English',
-      zh: 'Chinese',
+      ru: 'Russian (Русский)',
+      en: 'English (English)',
+      zh: 'Chinese (中文)',
     },
   },
 };

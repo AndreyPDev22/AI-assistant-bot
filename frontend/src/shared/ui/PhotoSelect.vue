@@ -33,6 +33,10 @@
 
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from 'vue';
+import { toast } from 'vue3-toastify';
+
+import { MAX_FILE_BYTES } from '@/shared/constants';
+import { i18n } from '@/shared/i18n';
 
 const { preview = null } = defineProps<{
   preview?: string | null;
@@ -58,9 +62,15 @@ function revokePreview() {
 function onChange(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0];
 
-  if (file) {
-    photo.value = file;
+  if (!file) {
+    return;
   }
+  (event.target as HTMLInputElement).value = '';
+  if (file.size > MAX_FILE_BYTES) {
+    toast.error(i18n.global.t('fileTooLarge'));
+    return;
+  }
+  photo.value = file;
 }
 </script>
 

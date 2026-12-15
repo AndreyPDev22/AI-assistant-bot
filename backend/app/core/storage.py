@@ -13,6 +13,10 @@ from app.core.config import Settings
 logger = logging.getLogger(__name__)
 
 
+def photo_content_type(key: str) -> str:
+    return "image/webp" if key.endswith(".webp") else "image/jpeg"
+
+
 class S3PhotoStorage:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -73,13 +77,13 @@ class S3PhotoStorage:
 
     def upload_photo(self, contents: bytes, user_id: UUID) -> str:
         self._ensure_bucket()
-        key = f"users/{user_id}/photos/{uuid4()}.jpg"
+        key = f"users/{user_id}/photos/{uuid4()}.webp"
         try:
             self.client.put_object(
                 Bucket=self.settings.s3_bucket,
                 Key=key,
                 Body=contents,
-                ContentType="image/jpeg",
+                ContentType=photo_content_type(key),
                 CacheControl="private, no-store",
             )
         except (BotoCoreError, ClientError) as exc:
@@ -96,7 +100,7 @@ class S3PhotoStorage:
                 Params={
                     "Bucket": self.settings.s3_bucket,
                     "Key": key,
-                    "ResponseContentType": "image/jpeg",
+                    "ResponseContentType": photo_content_type(key),
                     "ResponseCacheControl": "private, no-store",
                 },
                 ExpiresIn=self.settings.s3_presigned_url_expire_seconds,

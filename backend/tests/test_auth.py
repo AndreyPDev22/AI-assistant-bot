@@ -4,12 +4,12 @@ from uuid import UUID, uuid4
 
 import jwt
 import pytest
+from fastapi import HTTPException, UploadFile
 from PIL import Image
 from sqlalchemy import func, select
 from starlette.status import (
     HTTP_200_OK,
     HTTP_201_CREATED,
-    HTTP_307_TEMPORARY_REDIRECT,
     HTTP_400_BAD_REQUEST,
     HTTP_401_UNAUTHORIZED,
     HTTP_403_FORBIDDEN,
@@ -24,6 +24,7 @@ from app.core.security import AUDIENCE, COOKIE_NAME, ISSUER, REFRESH_COOKIE_NAME
 from app.auth.models import AuthSession
 
 from app.users.models import User
+from app.users.photos import prepare_photo
 
 
 def register(client, payload, **kwargs):
@@ -276,6 +277,21 @@ def test_csrf_and_cors(client, registration):
         assert preflight.status_code == expected
 
 
+def test_photo_size_limit():
+    image = BytesIO()
+    Image.new("RGB", (900, 600)).save(image, format="PNG")
+    data = image.getvalue().ljust(10 * 1024 * 1024, b"\0")
+    result = prepare_photo(UploadFile(BytesIO(data)))
+    assert result and len(result) < len(data)
+    with Image.open(BytesIO(result)) as decoded:
+        assert decoded.format == "WEBP"
+        assert decoded.size == (512, 341)
+    with pytest.raises(HTTPException) as error:
+        prepare_photo(UploadFile(BytesIO(data + b"x")))
+    assert error.value.status_code == HTTP_413_CONTENT_TOO_LARGE
+    assert "10 МБ" in error.value.detail
+
+
 def test_profile_photo_is_resized_and_private(client, app, registration):
     image = BytesIO()
     Image.new("RGB", (900, 600), "red").save(image, format="PNG")
@@ -285,13 +301,15 @@ def test_profile_photo_is_resized_and_private(client, app, registration):
     assert response.status_code == HTTP_201_CREATED, response.text
     photo_url = response.json()["data"]["photo_url"]
     photo = client.get(photo_url, follow_redirects=False)
-    assert photo.status_code == HTTP_307_TEMPORARY_REDIRECT
-    assert "X-Amz-Signature=" in photo.headers["location"]
-    assert photo.headers["cache-control"] == "no-store"
+    assert photo.status_code == HTTP_200_OK
+    assert photo.headers["content-type"] == "image/webp"
+    assert photo.headers["cache-control"] == "private, no-store"
     with app.state.session_factory() as db:
         user = db.get(User, UUID(response.json()["data"]["id"]))
         assert user.photo_key.startswith(f"users/{user.id}/photos/")
+        assert user.photo_key.endswith(".webp")
         contents = app.state.photo_storage.read_photo(user.photo_key)
+    assert photo.content == contents
     with Image.open(BytesIO(contents)) as decoded:
         assert decoded.size == (512, 341)
     client.cookies.clear()
@@ -302,13 +320,16 @@ def test_profile_photo_is_resized_and_private(client, app, registration):
     "content, expected_status",
     [
         (b"<svg>fake image</svg>", HTTP_422_UNPROCESSABLE_CONTENT),
-        (b"x" * (5 * 1024 * 1024 + 1), HTTP_413_CONTENT_TOO_LARGE),
+        (b"x" * (10 * 1024 * 1024 + 1), HTTP_413_CONTENT_TOO_LARGE),
     ],
 )
 def test_bad_photo_does_not_create_account(client, app, registration, content, expected_status):
     files = {key: (None, value) for key, value in registration.items()}
     files["photo"] = ("photo.jpg", content, "image/jpeg")
-    assert client.post("/api/users/register", files=files).status_code == expected_status
+    response = client.post("/api/users/register", files=files)
+    assert response.status_code == expected_status
+    if expected_status == HTTP_413_CONTENT_TOO_LARGE:
+        assert "10 МБ" in response.text
     with app.state.session_factory() as db:
         assert db.scalar(select(func.count()).select_from(User)) == 0
 

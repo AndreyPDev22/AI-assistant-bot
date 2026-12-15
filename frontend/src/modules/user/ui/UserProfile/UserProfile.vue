@@ -33,8 +33,9 @@
             v-model="settings.theme"
             :on-value="AppTheme.LIGHT"
             :off-value="AppTheme.DARK"
-            :thumb-icon="LIGHT_THEME_ICON"
-            :track-icon="DARK_THEME_ICON"
+            :label="$t('profile.theme')"
+            :thumb-icon="settings.theme === AppTheme.LIGHT ? LIGHT_THEME_ICON : DARK_THEME_ICON"
+            :track-icon="settings.theme === AppTheme.LIGHT ? DARK_THEME_ICON : LIGHT_THEME_ICON"
           />
         </dd>
       </div>
@@ -197,6 +198,8 @@ const requestNotificationPermission = async () => {
   }
 
   &__setting {
+    flex-wrap: wrap;
+    gap: 6px;
     display: flex;
     align-items: center;
     justify-content: space-between;

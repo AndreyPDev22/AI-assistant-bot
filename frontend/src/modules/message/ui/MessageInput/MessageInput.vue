@@ -91,6 +91,10 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, useTemplateRef } from 'vue';
+import { toast } from 'vue3-toastify';
+
+import { MAX_FILE_BYTES } from '@/shared/constants';
+import { i18n } from '@/shared/i18n';
 
 import type { MessageFile, MessagePayload } from '../../model/message';
 import { useVoiceRecorder } from '../../lib/useVoiceRecorder';
@@ -149,6 +153,10 @@ function onFileChange(event: Event) {
   }
 
   for (const file of files) {
+    if (file.size > MAX_FILE_BYTES) {
+      toast.error(i18n.global.t('fileTooLarge'));
+      continue;
+    }
     filesList.value.push({
       id: crypto.randomUUID(),
       name: file.name,

@@ -162,8 +162,15 @@ const checked = computed({
   }
 
   img.base-switch__icon {
-    filter: brightness(0) saturate(100%) invert(39%) sepia(12%) saturate(600%) hue-rotate(314deg)
-      brightness(88%) contrast(85%);
+    filter: brightness(0) invert(29%);
+  }
+
+  img.base-switch__icon--thumb {
+    filter: brightness(0) invert(15%);
+  }
+
+  :global(:root[data-theme='dark'] img.base-switch__icon--track) {
+    filter: brightness(0) invert(1);
   }
 }
 </style>

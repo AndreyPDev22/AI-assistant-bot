@@ -27,7 +27,8 @@
 
       <main class="app__content">
         <RouterView
-          v-if="view === AppView.CHAT"
+          v-if="view === AppView.CHAT && !switchingAccount"
+          :key="user?.id"
           v-slot="{ Component }"
         >
           <KeepAlive>
@@ -67,13 +68,14 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import clickOutside from 'click-outside-vue3';
 import { promiseTimeout, useMediaQuery } from '@vueuse/core';
 
 import { AppHeader, AppLoader, AppSidebar, AppView, AuthPage } from '@/widgets';
 
-import { ChatsList, AddChatBtn } from '@/modules/chat';
+import { ChatsList, AddChatBtn, useChatStore, RouteNames } from '@/modules/chat';
 import { UserProfile, useUserStore } from '@/modules/user';
 
 const TABLET_MIN_WIDTH = 744;
@@ -85,7 +87,7 @@ const vClickOutside = clickOutside.directive;
 const isTablet = useMediaQuery(`(min-width: ${TABLET_MIN_WIDTH}px)`);
 const isDesktop = useMediaQuery(`(min-width: ${DESKTOP_MIN_WIDTH}px)`);
 
-const { isAuthenticated } = storeToRefs(useUserStore());
+const { user, isAuthenticated } = storeToRefs(useUserStore());
 
 const isFontsLoaded = ref(false);
 
@@ -96,6 +98,24 @@ const isOpenProfile = ref(false);
 
 const isMenuOpen = computed(() =>
   isTablet.value ? isSidebarOpen.value : view.value === AppView.LIST,
+);
+
+const router = useRouter();
+const chatStore = useChatStore();
+const switchingAccount = ref(false);
+
+watch(
+  () => user.value?.id,
+  async () => {
+    chatStore.reset();
+    switchingAccount.value = true;
+    try {
+      await router.replace({ name: RouteNames.CHAT, params: { chatId: '' } });
+    } finally {
+      switchingAccount.value = false;
+    }
+  },
+  { flush: 'sync' },
 );
 
 watch(isDesktop, (value) => {

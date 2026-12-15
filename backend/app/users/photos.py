@@ -11,7 +11,7 @@ from starlette.status import (
 
 from app.core.storage import S3PhotoStorage
 
-MAX_PHOTO_BYTES = 5 * 1024 * 1024
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_PHOTO_PIXELS = 16_000_000
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 
@@ -21,7 +21,9 @@ def prepare_photo(photo: UploadFile | None) -> bytes | None:
         return None
     contents = photo.file.read(MAX_PHOTO_BYTES + 1)
     if len(contents) > MAX_PHOTO_BYTES:
-        raise HTTPException(HTTP_413_CONTENT_TOO_LARGE, "Фото должно быть не больше 5 МБ")
+        raise HTTPException(
+            HTTP_413_CONTENT_TOO_LARGE, "Нельзя отправлять файлы размером больше 10 МБ"
+        )
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -39,7 +41,7 @@ def prepare_photo(photo: UploadFile | None) -> bytes | None:
                 image = ImageOps.exif_transpose(image)
                 image.thumbnail((512, 512))
                 output = BytesIO()
-                image.convert("RGB").save(output, format="JPEG", quality=85)
+                image.save(output, format="WEBP", quality=80, method=5)
                 return output.getvalue()
     except (
         UnidentifiedImageError,

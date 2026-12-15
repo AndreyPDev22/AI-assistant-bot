@@ -138,6 +138,10 @@ function startPolling(targetChatId: string, knownAssistantIds: Set<string>) {
       // Не обрабатываем
     }
 
+    if (pollingChatId !== targetChatId) {
+      return;
+    }
+
     const newAssistantMessage = chatStore.messages.find(
       (message) =>
         message.senderRole === SenderRole.ASSISTANT && !knownAssistantIds.has(message.id),

@@ -26,9 +26,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue3-toastify';
+
+import { useUserStore } from '@/modules/user';
 
 import { getErrorMessage } from '@/shared/api/client';
 import { MILLISECONDS_IN_DAY } from '@/shared/constants';
@@ -97,12 +99,25 @@ function getChatGroupType(chat: Chat, now: number): ChatGroupType {
 }
 
 const chatStore = useChatStore();
+const userStore = useUserStore();
 
-try {
-  await chatStore.fetchChats();
-} catch (error) {
-  toast.error(getErrorMessage(error, 'Не удалось загрузить чаты'));
-}
+watch(
+  () => userStore.user?.id,
+  async (id) => {
+    openedChatId.value = null;
+
+    if (!id) {
+      return;
+    }
+
+    try {
+      await chatStore.fetchChats();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Не удалось загрузить чаты'));
+    }
+  },
+  { immediate: true },
+);
 
 const chatGroups = computed(() => {
   const groups: Record<ChatGroupType, Chat[]> = {

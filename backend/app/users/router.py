@@ -1,17 +1,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import Response
 from starlette.status import (
     HTTP_201_CREATED,
-    HTTP_307_TEMPORARY_REDIRECT,
     HTTP_404_NOT_FOUND,
 )
 
 from app.core.database import DBSession
 from app.core.schemas import Envelope
 from app.core.security import set_auth_cookies
-from app.core.storage import PhotoStorage
+from app.core.storage import PhotoStorage, photo_content_type
 
 from app.auth.dependencies import CurrentUser
 from app.auth.service import register_user
@@ -69,7 +67,7 @@ def my_photo(user: CurrentUser, storage: PhotoStorage):
 
     return Response(
         content=photo,
-        media_type="image/jpeg",
+        media_type=photo_content_type(user.photo_key),
         headers={
             "Content-Disposition": "inline",
             "Cache-Control": "private, no-store",

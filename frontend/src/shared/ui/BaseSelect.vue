@@ -39,7 +39,9 @@ const selected = defineModel<string>();
 <style lang="scss" scoped>
 .base-select {
   position: relative;
-  width: 102px;
+  width: max-content;
+  max-width: auto;
+  max-width: 100%;
   height: 27px;
 
   &__select {

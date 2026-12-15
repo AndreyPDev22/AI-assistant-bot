@@ -13,16 +13,31 @@ export const useChatStore = defineStore('chat', () => {
 
   let draftChat: Chat | null = null;
 
+  let session = 0;
+
+  function reset() {
+    session++;
+    chats.value = [];
+    messages.value = [];
+    currentChatId.value = null;
+    draftChat = null;
+  }
+
   async function fetchChats() {
-    chats.value = await chatApi.getChats();
+    const requestSession = session;
+    const result = await chatApi.getChats();
+    if (session === requestSession) {
+      chats.value = result;
+    }
   }
 
   async function fetchMessages(chatId: string) {
+    const requestSession = session;
     currentChatId.value = chatId;
 
     const fetchedMessages = await chatApi.getMessages(chatId);
 
-    if (currentChatId.value === chatId) {
+    if (session === requestSession && currentChatId.value === chatId) {
       messages.value = fetchedMessages;
     }
   }
@@ -37,10 +52,16 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function sendMessageToNewChat(payload: MessagePayload) {
-    draftChat ??= await chatApi.createChat();
-
-    const newChat = draftChat;
+    const requestSession = session;
+    const newChat = draftChat ?? (await chatApi.createChat());
+    if (session !== requestSession) {
+      return;
+    }
+    draftChat = newChat;
     const message = await chatApi.sendMessage(newChat.id, payload);
+    if (session !== requestSession) {
+      return;
+    }
 
     draftChat = null;
     currentChatId.value = newChat.id;
@@ -51,7 +72,11 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function sendMessageToChat(chatId: string, payload: MessagePayload) {
+    const requestSession = session;
     const message = await chatApi.sendMessage(chatId, payload);
+    if (session !== requestSession) {
+      return;
+    }
 
     if (currentChatId.value === chatId) {
       messages.value.push(message);
@@ -98,5 +123,14 @@ export const useChatStore = defineStore('chat', () => {
     chats.value = chats.value.filter((chat) => chat.id !== chatId);
   }
 
-  return { chats, messages, fetchChats, fetchMessages, sendMessage, deleteChat, toggleFavorite };
+  return {
+    reset,
+    chats,
+    messages,
+    fetchChats,
+    fetchMessages,
+    sendMessage,
+    deleteChat,
+    toggleFavorite,
+  };
 });

@@ -70,14 +70,15 @@ export default {
       },
     },
   },
+  fileTooLarge: '不能上传超过 10 MB 的文件。',
   profile: {
     language: '语言',
     theme: '主题',
     notifications: '通知',
     languages: {
-      ru: '俄语',
-      en: '英语',
-      zh: '中文',
+      ru: '俄语 (Русский)',
+      en: '英语 (English)',
+      zh: '中文 (中文)',
     },
   },
 };
