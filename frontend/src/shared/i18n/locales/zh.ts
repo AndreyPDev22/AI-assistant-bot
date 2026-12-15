@@ -1,7 +1,6 @@
 export default {
   main: {
-    title: '学生AI助手',
-    shortTitle: 'AI助手',
+    title: 'Polaid AI 助手',
   },
   chats: {
     enterRequest: '请输入您的请求...',

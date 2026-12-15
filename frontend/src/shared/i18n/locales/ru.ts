@@ -1,7 +1,6 @@
 export default {
   main: {
-    title: 'AI-ассистент для студентов',
-    shortTitle: 'AI-ассистент',
+    title: 'AI-ассистент Polaid',
   },
   chats: {
     enterRequest: 'Введите запрос...',
