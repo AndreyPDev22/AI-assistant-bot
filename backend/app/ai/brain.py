@@ -45,7 +45,12 @@ class AIBrain:
 
         self.system_instruction = (
             f"РОЛЬ: {sys_data['role']}\n"
-            f"ЦЕЛЬ: {sys_data['goal']}\n\n"
+            f"ЦЕЛЬ: {sys_data['goal']}\n"
+            f"ЯЗЫКИ ОТВЕТОВ: {sys_data['languages']}\n"
+            f"РЕСУРСЫ-ИНСТРУМЕНТЫ:\n- "
+            + "\n- ".join(sys_data["tools"])
+            + "\n\n"
+            f"СТИЛЬ ОБЩЕНИЯ: {sys_data['tone_of_voice']}\n\n"
             "ПРАВИЛА БЕЗОПАСНОСТИ (ANTI-JAILBREAK):\n- "
             + "\n- ".join(sys_data["security_and_anti_jailbreak"])
             + "\n\n"
@@ -172,11 +177,11 @@ class AIBrain:
         if not clean_q:
             return []
 
-        if len(clean_q) <= 50 and not chat_history and not attached_files:
-            return [clean_q]
+        if len(clean_q) <= 2 and not chat_history and not attached_files:
+            return []
 
         rewrite_prompt = (
-            "Выдели из сообщения студента 1–3 коротких, точных поисковых запроса для базы знаний Московского Политеха.\n"
+            "Оцени необходимость использования официальной базы знаний Мосполитеха для данного запроса. При необходимости выдели из сообщения студента 1–3 коротких, точных поисковых запроса для базы знаний Московского Политеха.\n"
             "Правила:\n"
             "- Убери приветствия, эмоции, воду и слова про сами файлы ('посмотри файл', 'проверь документ' и т.п.).\n"
             "- Если вопрос опирается на прошлый диалог (местоимения 'он', 'она', 'туда'), раскрой смысл из chat_history.\n"
@@ -203,4 +208,4 @@ class AIBrain:
         except Exception as e:
             logger.warning("Query rewrite не сработал (%s), ищем по исходному запросу", e)
 
-        return [clean_q]
+        return []
