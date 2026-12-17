@@ -1,8 +1,6 @@
 import { ref, onBeforeUnmount, type Ref } from 'vue';
 import { toast } from 'vue3-toastify';
 
-import type { MessageFile } from '../model/message';
-
 export type VolumeLevel = 1 | 2 | 3 | 4 | 5;
 
 const VOLUME_THRESHOLDS = [0.03, 0.08, 0.15, 0.25];
@@ -14,7 +12,7 @@ const VOLUME_TICK_INTERVAL_MS = 100;
 
 export function useVoiceRecorder(
   volumesContainer: Readonly<Ref<HTMLElement | null>>,
-  onRecorded: (file: MessageFile) => void,
+  onRecorded: (file: File) => void,
 ) {
   let mediaRecorder: MediaRecorder | null = null;
   let mediaStream: MediaStream | null = null;
@@ -78,16 +76,9 @@ export function useVoiceRecorder(
   }
 
   function onRecordingStop() {
-    const MIME_TYPE = 'audio/mp3';
-    const EXTENSION = 'mp3';
-
-    const blob = new Blob(chunks, { type: MIME_TYPE });
-
-    onRecorded({
-      id: crypto.randomUUID(),
-      name: `voice-message.${EXTENSION}`,
-      url: URL.createObjectURL(blob),
-    });
+    const type = (chunks[0]?.type || mediaRecorder?.mimeType || 'audio/webm').split(';')[0]!;
+    const extension = type === 'audio/mp4' ? 'm4a' : type.split('/')[1];
+    onRecorded(new File(chunks, `voice-message.${extension}`, { type }));
 
     releaseMicrophone();
   }

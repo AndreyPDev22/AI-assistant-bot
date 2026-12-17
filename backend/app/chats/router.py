@@ -1,15 +1,38 @@
 import logging
+from collections.abc import Sequence
 from typing import List
+from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from sqlalchemy import select
+from starlette.status import (
+    HTTP_201_CREATED,
+    HTTP_204_NO_CONTENT,
+    HTTP_404_NOT_FOUND,
+    HTTP_413_CONTENT_TOO_LARGE,
+)
 
-from app.auth.dependencies import get_current_user
 from app.core.database import DBSession
 from app.core.schemas import Envelope
+from app.core.storage import PhotoStorage
+
+from app.auth.dependencies import get_current_user
+
 from app.users.models import User
+
 from . import models, schemas, service
 
+MAX_ATTACHMENTS = 5
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/chats", tags=["chats"])
 
@@ -63,7 +86,7 @@ def list_chats(
     return Envelope(data=service.get_chats(db, current_user.id))
 
 
-@router.post("", response_model=Envelope[schemas.ChatOut], status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=Envelope[schemas.ChatOut], status_code=HTTP_201_CREATED)
 def create_chat(
     db: DBSession,
     chat_in: schemas.ChatCreate | None = None,
@@ -80,12 +103,16 @@ def get_chat_messages(
 ):
     chat = service.get_chat_with_messages(db, current_user.id, chat_id)
     if not chat:
-        raise HTTPException(status_code=404, detail="Chat not found")
+        raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Chat not found")
     ordered = sorted(chat.messages, key=lambda m: m.created_at)
     return Envelope(data=ordered)
 
 
-@router.post("/{chat_id}/messages", response_model=Envelope[schemas.MessageOut], status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{chat_id}/messages",
+    response_model=Envelope[schemas.MessageOut],
+    status_code=HTTP_201_CREATED,
+)
 def add_message(
     chat_id: UUID,
     message_in: schemas.MessageCreate,
@@ -94,35 +121,130 @@ def add_message(
     db: DBSession,
     current_user: User = Depends(get_current_user),
 ):
+    return _submit(chat_id, message_in, background_tasks, request, db, current_user)
+
+
+@router.post(
+    "/{chat_id}/messages/upload",
+    response_model=Envelope[schemas.MessageOut],
+    status_code=HTTP_201_CREATED,
+)
+def upload_message(
+    chat_id: UUID,
+    files: list[UploadFile],
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: DBSession,
+    text: str = Form(""),
+    current_user: User = Depends(get_current_user),
+):
+    if len(files) > MAX_ATTACHMENTS:
+        raise HTTPException(HTTP_413_CONTENT_TOO_LARGE, "Можно прикрепить до 5 файлов")
+    return _submit(
+        chat_id,
+        schemas.MessageCreate(text=text),
+        background_tasks,
+        request,
+        db,
+        current_user,
+        files,
+    )
+
+
+def _submit(
+    chat_id: UUID,
+    message_in: schemas.MessageCreate,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    db: DBSession,
+    current_user: User,
+    uploads: Sequence[UploadFile] = (),
+):
     chat = service.get_chat_with_messages(db, current_user.id, chat_id)
     if not chat:
-        raise HTTPException(status_code=404, detail="Chat not found")
+        raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Chat not found")
 
     history = [
         {"role": m.sender_role, "text": m.text}
         for m in sorted(chat.messages, key=lambda m: m.created_at)[-10:]
     ]
 
-    user_message = service.add_message(db, chat_id, message_in)
-
+    storage = request.app.state.photo_storage
+    attachments = []
+    metadata = []
+    attached_files = [f.model_dump() for f in message_in.attached_files or []]
     brain = getattr(request.app.state, "brain", None)
+    remaining = MAX_ATTACHMENTS - len(uploads) - len(attached_files)
+    if brain and remaining > 0:
+        previous = service.recent_files(db, chat_id, remaining)
+    else:
+        previous = []
+
+    try:
+        for upload in uploads:
+            attachment = service.store_upload(storage, current_user.id, chat_id, upload)
+            attachments.append(attachment)
+            metadata.append(
+                schemas.FileSchema(
+                    id=str(attachment.id),
+                    name=attachment.name,
+                    url=f"/api/chats/{chat_id}/files/{attachment.id}",
+                )
+            )
+            attached_files.append({"name": attachment.name, "content": attachment.content})
+        if metadata:
+            message_in.files = metadata
+        user_message = service.add_message(db, chat_id, message_in, attachments)
+    except Exception:
+        db.rollback()
+        for attachment in attachments:
+            storage.delete_object(attachment.storage_key)
+        raise
+
     if message_in.sender_role == "user" and brain is not None:
-        attached_files = (
-            [f.model_dump() for f in message_in.attached_files]
-            if message_in.attached_files
-            else None
-        )
+        attached_files.extend(previous)
         background_tasks.add_task(
             _generate_ai_reply,
             chat_id=chat_id,
             query=message_in.text,
             history=history,
-            attached_files=attached_files,
+            attached_files=attached_files or None,
             brain=brain,
             session_factory=request.app.state.session_factory,
         )
 
     return Envelope(data=user_message)
+
+
+@router.get("/{chat_id}/files/{file_id}")
+def download_file(
+    chat_id: UUID,
+    file_id: UUID,
+    db: DBSession,
+    storage: PhotoStorage,
+    current_user: User = Depends(get_current_user),
+):
+    attachment = db.scalar(
+        select(models.Attachment)
+        .join(models.Message)
+        .join(models.Chat)
+        .where(
+            models.Attachment.id == file_id,
+            models.Chat.id == chat_id,
+            models.Chat.user_id == current_user.id,
+        )
+    )
+    if not attachment:
+        raise HTTPException(HTTP_404_NOT_FOUND, "Файл не найден")
+    return Response(
+        storage.read_object(attachment.storage_key),
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(attachment.name, safe='')}",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.patch("/{chat_id}/favorite", response_model=Envelope[schemas.ChatOut])
@@ -133,17 +255,18 @@ def toggle_favorite(
 ):
     chat = service.toggle_favorite(db, current_user.id, chat_id)
     if not chat:
-        raise HTTPException(status_code=404, detail="Chat not found")
+        raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Chat not found")
     return Envelope(data=chat)
 
 
-@router.delete("/{chat_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{chat_id}", status_code=HTTP_204_NO_CONTENT)
 def delete_chat(
+    storage: PhotoStorage,
     chat_id: UUID,
     db: DBSession,
     current_user: User = Depends(get_current_user),
 ):
-    deleted = service.delete_chat(db, current_user.id, chat_id)
+    deleted = service.delete_chat(db, current_user.id, chat_id, storage)
     if not deleted:
-        raise HTTPException(status_code=404, detail="Chat not found")
+        raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Chat not found")
     return None

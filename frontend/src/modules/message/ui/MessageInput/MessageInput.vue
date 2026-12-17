@@ -90,7 +90,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, useTemplateRef } from 'vue';
+import { onBeforeUnmount, ref, computed, watch, useTemplateRef } from 'vue';
 import { toast } from 'vue3-toastify';
 
 import { MAX_FILE_BYTES } from '@/shared/constants';
@@ -117,11 +117,11 @@ const textarea = useTemplateRef('textarea');
 const volumesContainer = useTemplateRef('volumesContainer');
 
 const text = ref('');
-const filesList = ref<MessageFile[]>([]);
+const filesList = ref<(MessageFile & { source: File })[]>([]);
 
 const { isRecording, volumeLevelsHistory, toggleRecording } = useVoiceRecorder(
   volumesContainer,
-  (file) => filesList.value.push(file),
+  addFile,
 );
 
 const isExpanded = computed(() => text.value.length || filesList.value.length);
@@ -153,18 +153,26 @@ function onFileChange(event: Event) {
   }
 
   for (const file of files) {
-    if (file.size > MAX_FILE_BYTES) {
-      toast.error(i18n.global.t('fileTooLarge'));
-      continue;
-    }
-    filesList.value.push({
-      id: crypto.randomUUID(),
-      name: file.name,
-      url: URL.createObjectURL(file),
-    });
+    addFile(file);
   }
-
   (event.target as HTMLInputElement).value = '';
+}
+
+function addFile(file: File) {
+  if (filesList.value.length >= 5) {
+    toast.error('Можно прикрепить до 5 файлов');
+    return;
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    toast.error(i18n.global.t('fileTooLarge'));
+    return;
+  }
+  filesList.value.push({
+    id: crypto.randomUUID(),
+    name: file.name,
+    source: file,
+    url: URL.createObjectURL(file),
+  });
 }
 
 function sendMessage() {
@@ -172,18 +180,24 @@ function sendMessage() {
     return;
   }
 
-  emit('send', { text: text.value, files: filesList.value });
+  emit('send', { text: text.value, files: filesList.value.map((file) => file.source) });
 }
 
 function clear() {
   text.value = '';
+  filesList.value.forEach((file) => URL.revokeObjectURL(file.url));
   filesList.value = [];
 }
 
 function removeFile(id: string) {
+  const removed = filesList.value.find((file) => file.id === id);
+  if (removed) {
+    URL.revokeObjectURL(removed.url);
+  }
   filesList.value = filesList.value.filter((file) => file.id !== id);
 }
 
+onBeforeUnmount(clear);
 defineExpose({ clear });
 </script>
 

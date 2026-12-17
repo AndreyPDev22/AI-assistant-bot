@@ -1,6 +1,6 @@
 import warnings
 from io import BytesIO
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -55,4 +55,8 @@ def prepare_photo(photo: UploadFile | None) -> bytes | None:
 
 def save_photo(photo: UploadFile | None, user_id: UUID, storage: S3PhotoStorage) -> str | None:
     contents = prepare_photo(photo)
-    return storage.upload_photo(contents, user_id) if contents is not None else None
+    if contents is None:
+        return None
+    key = f"users/{user_id}/photos/{uuid4()}.webp"
+    storage.put_object(key, contents, "image/webp")
+    return key

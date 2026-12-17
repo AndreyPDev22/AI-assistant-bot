@@ -8,6 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     FASTEMBED_CACHE_PATH=/app/.cache/fastembed
 
 COPY pyproject.toml ./
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch torchvision
 RUN mkdir -p app \
     && pip install --no-cache-dir "setuptools>=77" \
     && pip install --no-cache-dir --no-build-isolation -e . \

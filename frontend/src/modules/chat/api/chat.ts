@@ -17,10 +17,17 @@ export const chatApi = {
     return apiRequest<Message[]>(`/api/chats/${chatId}/messages`);
   },
 
-  // TODO: files содержат blob:-ссылки (выбор файла, голосовые), серверу они недоступны.
-  // Когда определится контракт бэкенда, отправлять реальные File (multipart/form-data) или загружать отдельно.
   sendMessage: (chatId: string, payload: MessagePayload) => {
-    return apiRequest<Message>(`/api/chats/${chatId}/messages`, {
+    const path = `/api/chats/${chatId}/messages`;
+    if (payload.files?.length) {
+      const body = new FormData();
+      body.append('text', payload.text);
+      for (const file of payload.files) {
+        body.append('files', file);
+      }
+      return apiRequest<Message>(`${path}/upload`, { method: 'POST', body });
+    }
+    return apiRequest<Message>(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

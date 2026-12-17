@@ -98,7 +98,7 @@ def register_user(
     except Exception as exc:
         db.rollback()
         if photo_key:
-            storage.delete_photo(photo_key)
+            storage.delete_object(photo_key)
         if (
             isinstance(exc, IntegrityError)
             and getattr(exc.orig, "diag", None)

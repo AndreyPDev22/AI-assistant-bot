@@ -3,13 +3,10 @@ import numpy as np
 import docx
 import pymupdf
 import zipfile
-import xml.etree.ElementTree as ET
-import easyocr
+from defusedxml import ElementTree as ET
 from PIL import Image
-import pillow_avif
 import pptx
 import pandas
-from faster_whisper import WhisperModel
 
 from fastapi import UploadFile, HTTPException
 from starlette.status import (
@@ -30,7 +27,12 @@ ALLOWED_MIMETYPES = {
     "image/png": "png",
     "image/webp": "webp",
     "image/avif": "avif",
-    "audio/mpeg": "mp3"
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/webm": "mp3",
+    "audio/ogg": "mp3",
+    "audio/mp4": "mp3",
+    "audio/wav": "mp3",
 }
 
 MAX_FILE_SIZE = 10_485_760 # 10МБ
@@ -42,30 +44,29 @@ def get_file_group(file_type: str):
         return "sheet"
     return file_type
 
-# -----------------------
-# ПОТОМ ОТСЮДА УБРАТЬ, НАПРИМЕР БРАТЬ ИЗ lifespan!!!
-_image_reader = easyocr.Reader(["ru", "en"])
-_audio_model =  WhisperModel("base", device="cpu", compute_type="int8")
-# -----------------------
+def get_file_type(file: UploadFile):
+    mime = (file.content_type or "").partition(";")[0].strip().lower()
+    return ALLOWED_MIMETYPES.get(mime)
+
 
 def file_to_str(
     file: UploadFile,
     file_content: bytes,
-    image_reader: easyocr.Reader = _image_reader, # УБРАТЬ _image_reader
-    audio_model: WhisperModel = _audio_model # УБРАТЬ _audio_model
+    image_reader=None,
+    audio_model=None
 ):
-    file_type = ALLOWED_MIMETYPES.get(file.content_type)
+    file_type = get_file_type(file)
     if not file_type:
         raise HTTPException(HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Формат файла не поддерживается!")
-    if file.size > MAX_FILE_SIZE:
+    if len(file_content) > MAX_FILE_SIZE:
         raise HTTPException(HTTP_413_CONTENT_TOO_LARGE, "Размер файла превышает 10 МБ!")
-    
+
     file_group = get_file_group(file_type)
 
     try:
         if file_group == "txt":
             return file_content.decode("utf-8")
-        
+
         result = ""
         file_bytes = io.BytesIO(file_content)
 
@@ -75,10 +76,9 @@ def file_to_str(
                 result += paragraph.text + "\n"
 
         elif file_group == "pdf":
-            doc = pymupdf.open(stream=file_bytes)
-            for page in doc:
-                result += page.get_text()
-            doc.close()
+            with pymupdf.open(stream=file_bytes, filetype="pdf") as doc:
+                for page in doc:
+                    result += page.get_text()
 
         elif file_group == "odt":
             with zipfile.ZipFile(file_bytes) as zf:
@@ -90,9 +90,11 @@ def file_to_str(
 
         elif file_group == "image":
             image = Image.open(file_bytes)
+            if image.width * image.height > 20_000_000:
+                raise HTTPException(HTTP_413_CONTENT_TOO_LARGE, "Слишком большое разрешение изображения")
             if image.mode != "RGB":
                 image = image.convert("RGB")
-            image_np = np.array(image) 
+            image_np = np.array(image)
             ocr_results = image_reader.readtext(image_np)
             result = "\n".join([text for (_, text, _) in ocr_results])
             image.close()
@@ -109,8 +111,8 @@ def file_to_str(
 
         elif file_group == "sheet":
             all_sheets = pandas.read_excel(file_bytes, sheet_name=None, engine = "openpyxl" if file_type == "xlsx" else "odf")
-            for sheet_name, df in all_sheets.items():     
-                sheet_text = df.to_csv(index=False) 
+            for sheet_name, df in all_sheets.items():
+                sheet_text = df.to_csv(index=False)
                 result += sheet_text  + "\n"
 
         elif file_group == "mp3":
@@ -118,7 +120,9 @@ def file_to_str(
             result = "".join(segment.text for segment in segments).strip()
 
         file_bytes.close()
-    except Exception as e:
-        raise HTTPException(HTTP_400_BAD_REQUEST, f"Не удалось прочитать файл! ({e})")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(HTTP_400_BAD_REQUEST, "Не удалось прочитать файл") from exc
 
     return result

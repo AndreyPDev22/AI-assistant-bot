@@ -116,7 +116,7 @@ def test_photo_replacement_stores_key_and_deletes_old_object(
         stored = db.get(User, UUID(initial["id"]))
         assert stored.photo_key == objects[0]["Key"]
         assert isinstance(stored.photo_key, str)
-        contents = app.state.photo_storage.read_photo(stored.photo_key)
+        contents = app.state.photo_storage.read_object(stored.photo_key)
     with Image.open(BytesIO(contents)) as photo:
         assert photo.format == "JPEG" and photo.size == (512, 384)
 
