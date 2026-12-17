@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <path id="heart" d="M50 99C31 79 1 53 1 27C1 -2 33 -10 50 17C67 -10 99 -2 99 27C99 53 69 79 50 99Z"/>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ed9fc4"/>
+      <stop offset="1" stop-color="#d58ba9"/>
+    </linearGradient>
+    <linearGradient id="shine" x2="0" y2="1">
+      <stop stop-color="#fff2fa"/>
+      <stop offset=".32" stop-color="#f49dca"/>
+      <stop offset="1" stop-color="#bd2866"/>
+    </linearGradient>
+    <linearGradient id="pink" x2="0" y2="1">
+      <stop stop-color="#db4c99"/>
+      <stop offset="1" stop-color="#a81951"/>
+    </linearGradient>
+    <radialGradient id="center" cy=".36" r=".56">
+      <stop stop-color="#ed64ad"/>
+      <stop offset=".72" stop-color="#e34296"/>
+      <stop offset="1" stop-color="#ad124e"/>
+    </radialGradient>
+    <linearGradient id="gloss" x2="0" y2="1">
+      <stop stop-color="#ffe5f6"/>
+      <stop offset=".35" stop-color="#fc90c9" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <use href="#heart" fill="url(#rim)"/>
+  <use href="#heart" transform="translate(5 5) scale(.9)" fill="url(#shine)"/>
+  <use href="#heart" transform="translate(9 13) scale(.82 .82)" fill="url(#pink)"/>
+  <use href="#heart" transform="translate(13 17) scale(.74)" fill="url(#shine)"/>
+  <use href="#heart" transform="translate(16.5 24) scale(.67)" fill="#ca196b"/>
+  <g transform="translate(20 27) scale(.6 .63)">
+    <use href="#heart" fill="url(#center)"/>
+    <use href="#heart" fill="url(#gloss)"/>
+  </g>
+</svg>

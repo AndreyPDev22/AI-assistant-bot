@@ -27,14 +27,41 @@ import DOMPurify from 'dompurify';
 
 import { SenderRole, type Message } from '../model/message';
 import FilePreview from './FilePreview/FilePreview.vue';
+import heartUrl from './assets/growing-heart.svg?url';
 
 const { message } = defineProps<{
   message: Message;
 }>();
 
-const html = computed(() =>
-  DOMPurify.sanitize(marked.parse(message.text, { async: false, breaks: true })),
-);
+const html = computed(() => {
+  const markup = marked.parse(message.text, { async: false, breaks: true });
+  const body = document.createElement('div');
+  body.append(DOMPurify.sanitize(markup, { RETURN_DOM_FRAGMENT: true }));
+  const heartPattern = /💗|\\uD83D\\uDC97/i;
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (heartPattern.test(node.data)) nodes.push(node);
+  }
+
+  for (const node of nodes) {
+    const parts = node.data.split(heartPattern);
+    const fragment = document.createDocumentFragment();
+    parts.forEach((part, index) => {
+      if (index) {
+        const heart = document.createElement('img');
+        heart.src = heartUrl;
+        heart.alt = '💗';
+        heart.className = 'message__heart';
+        fragment.append(heart);
+      }
+      fragment.append(part);
+    });
+    node.replaceWith(fragment);
+  }
+  return body.innerHTML;
+});
 </script>
 
 <style lang="scss" scoped>
@@ -210,6 +237,12 @@ const html = computed(() =>
     :deep(img) {
       max-width: 100%;
       height: auto;
+    }
+
+    :deep(.message__heart) {
+      display: inline-block;
+      width: 1.2em;
+      vertical-align: -0.2em;
     }
   }
 
