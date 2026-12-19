@@ -174,11 +174,11 @@ def _submit(
     metadata = []
     attached_files = [f.model_dump() for f in message_in.attached_files or []]
     brain = getattr(request.app.state, "brain", None)
-    remaining = MAX_ATTACHMENTS - len(uploads) - len(attached_files)
-    if brain and remaining > 0:
-        previous = service.recent_files(db, chat_id, remaining)
-    else:
-        previous = []
+    if brain and not uploads and not attached_files:
+        attached_files = [
+            {**file, "previous": True}
+            for file in service.recent_files(db, chat_id, MAX_ATTACHMENTS)
+        ]
 
     try:
         for upload in uploads:
@@ -202,7 +202,6 @@ def _submit(
         raise
 
     if message_in.sender_role == "user" and brain is not None:
-        attached_files.extend(previous)
         background_tasks.add_task(
             _generate_ai_reply,
             chat_id=chat_id,

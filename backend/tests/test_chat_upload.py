@@ -62,7 +62,9 @@ def test_upload_and_followup(chat_api):
     assert "lesson" not in client.get(path + "/messages").text
     assert client.get(url).content == upload[1]
     client.post(path + "/messages", json={"text": "Explain"})
-    assert ask.await_args.kwargs["attached_files"] == expected
+    assert ask.await_args.kwargs["attached_files"] == [{**expected[0], "previous": True}]
+    client.post(path + "/messages/upload", files={"files": ("new.txt", b"new", "text/plain")})
+    assert ask.await_args.kwargs["attached_files"] == [{"name": "new.txt", "content": "new"}]
     other = client.post("/api/chats").json()["data"]["id"]
     client.post(f"/api/chats/{other}/messages", json={"text": "Other"})
     assert ask.await_args.kwargs["attached_files"] is None

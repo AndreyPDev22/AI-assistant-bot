@@ -5,7 +5,9 @@
       :to="{ name: RouteNames.CHAT, params: { chatId: chat.id } }"
       @click="$emit('navigate')"
     >
-      <span class="chat__title">{{ chat.messages[0]?.text || 'Новый чат' }}</span>
+      <span class="chat__title">
+        {{ chat.messages[0]?.text.trim() || chat.messages[0]?.files?.[0]?.name || 'Новый чат' }}
+      </span>
     </RouterLink>
     <button
       v-if="opened"
@@ -143,6 +145,7 @@ const chatActions = computed(() => [
     .chat--opened &,
     .chat:has(.chat__actions-close:hover, .chat__menu-btn:hover) & {
       background-color: var(--color-pink-125);
+      border-radius: 30px;
     }
 
     &.router-link-active {
@@ -156,6 +159,7 @@ const chatActions = computed(() => [
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.2;
   }
 
   &__menu-btn {
