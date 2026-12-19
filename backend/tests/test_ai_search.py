@@ -56,3 +56,63 @@ def test_unreadable_file(brain):
     assert "распознать" in result["answer"]
     brain.retriever.search.assert_not_awaited()
     brain._generate_with_retry.assert_not_awaited()
+
+
+@pytest.mark.parametrize("query,language", [
+    ("Where is the library?", "ru"),
+    ("图书馆在哪里？", "en"),
+    ("Где библиотека?", "zh"),
+    ("LMS", "zh"),
+])
+def test_answer_language_context(brain, query, language):
+    brain._generate_with_retry = AsyncMock(return_value=SimpleNamespace(text="{}"))
+    asyncio.run(brain.ask(query, documents=[], default_language=language))
+    call = brain._generate_with_retry.await_args.kwargs
+    payload = json.loads(call["contents"])
+    assert payload["query"] == query
+    assert payload["default_language"] == language
+    assert "на языке текущего вопроса" in call["config"].system_instruction
+    assert "ответ на русском языке" not in call["config"].system_instruction
+
+
+@pytest.mark.parametrize("query", ["привет", "Когда начинается сессия?", "А где это узнать?", "LMS"])
+def test_repeated_language_switches(brain, query):
+    history = []
+    brain._generate_with_retry = AsyncMock(return_value=SimpleNamespace(text='{"answer":"model"}'))
+    for language in ("zh", "en", "ru", "en", "zh"):
+        brain._generate_with_retry.reset_mock()
+        result = asyncio.run(brain.ask(
+            query, documents=[], chat_history=history, default_language=language
+        ))
+        brain._generate_with_retry.assert_awaited_once()
+        call = brain._generate_with_retry.await_args.kwargs
+        assert f"Текущий язык профиля: {language}." in call["config"].system_instruction
+        assert json.loads(call["contents"])["chat_history"] == history
+        assert result["answer"] == "model"
+        history.append({"role": "user", "text": query})
+        history.append({"role": "assistant", "text": result["answer"]})
+
+
+def test_source_uses_answer_language(brain):
+    label = "Source: Library rules"
+    response = {
+        "status": "answered", "answer": "See the rules.", "used_file_id": "1",
+        "used_file_name": "Правила.pdf", "source_label": label,
+    }
+    brain._generate_with_retry = AsyncMock(return_value=SimpleNamespace(text=json.dumps(response)))
+    docs = [{"id": "1", "title": "Правила библиотеки", "source_url": "https://example.org"}]
+    result = asyncio.run(brain.ask("What are the rules?", documents=docs, default_language="ru"))
+    assert result["answer"] == "See the rules.\n\n[Source: Library rules](https://example.org)"
+    assert result["source_label"] == label
+    assert result["used_file_name"] == "Правила.pdf"
+
+
+def test_file_only_language(brain):
+    brain._generate_with_retry = AsyncMock(return_value=SimpleNamespace(text="{}"))
+    files = [{"content": "Where is the library?"}]
+    asyncio.run(brain.ask("", documents=[], attached_files=files, default_language="zh"))
+    data = json.loads(brain._generate_with_retry.await_args.kwargs["contents"])
+    assert data["default_language"] == "zh"
+    assert data["user_attached_files"][0]["content"] == files[0]["content"]
+    result = asyncio.run(brain.ask("", attached_files=[{"content": ""}], default_language="zh"))
+    assert "无法识别" in result["answer"]

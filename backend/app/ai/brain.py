@@ -46,7 +46,6 @@ class AIBrain:
         self.system_instruction = (
             f"РОЛЬ: {sys_data['role']}\n"
             f"ЦЕЛЬ: {sys_data['goal']}\n"
-            f"ЯЗЫКИ ОТВЕТОВ: {sys_data['languages']}\n"
             f"РЕСУРСЫ-ИНСТРУМЕНТЫ:\n- "
             + "\n- ".join(sys_data["tools"])
             + "\n\n"
@@ -68,6 +67,7 @@ class AIBrain:
             documents: list[dict] | None = None,
             chat_history: list[dict] | None = None,
             attached_files: list[dict] | None = None,
+            default_language: str = "ru",
     ) -> dict:
 
         clean_attachments = []
@@ -85,7 +85,11 @@ class AIBrain:
         if attached_files and not clean_attachments and not query.strip():
             return {
                 "status": "not_found",
-                "answer": "Не удалось распознать текст вложения. Пришлите более чёткую копию или напишите вопрос в сообщении.",
+                "answer": {
+                    "ru": "Не удалось распознать текст вложения. Пришлите более чёткую копию или напишите вопрос в сообщении.",
+                    "en": "I couldn't read the attachment. Please send a clearer copy or type your question.",
+                    "zh": "无法识别附件中的文字。请发送更清晰的副本或直接输入问题。",
+                }[default_language],
                 "source_url": None,
             }
 
@@ -102,13 +106,17 @@ class AIBrain:
 
         payload = {
             "query": query,
+            "default_language": default_language,
             "chat_history": chat_history or [],
             "documents": documents,
             "user_attached_files": clean_attachments,
         }
 
+        language_rule = self.spec["system_instructions"]["languages"].format(
+            default_language=default_language
+        )
         config = types.GenerateContentConfig(
-            system_instruction=self.system_instruction,
+            system_instruction=f"{self.system_instruction}\n\nЯЗЫК ОТВЕТА: {language_rule}",
             response_mime_type="application/json",
             temperature=0.2,
         )
@@ -128,10 +136,13 @@ class AIBrain:
             if matched and matched.get("source_url"):
                 source_url = matched["source_url"]
                 result["source_url"] = source_url
+                label = (result.get("source_label") or "").strip() or "📎"
+                result["source_label"] = label
+                link_text = label.replace("[", r"\[").replace("]", r"\]")
                 if source_url not in (result.get("answer") or ""):
                     result["answer"] = (
                         f"{result['answer']}\n\n"
-                        f"📎 **Источник:** [{matched['title']}]({source_url})"
+                        f"[{link_text}]({source_url})"
                     )
             else:
                 result.setdefault("source_url", None)
@@ -190,6 +201,7 @@ class AIBrain:
             return []
 
         rewrite_rules = (
+            "Формулируй поисковые запросы на русском языке для поиска по русскоязычной базе независимо от языка вопроса. Сохраняй названия и аббревиатуры.\n"
             "Оцени необходимость использования официальной базы знаний Мосполитеха для данного запроса. При необходимости выдели из сообщения студента 1–3 коротких, точных поисковых запроса для базы знаний Московского Политеха.\n"
             "Правила:\n"
             "- Убери приветствия, эмоции, воду и слова про сами файлы ('посмотри файл', 'проверь документ' и т.п.).\n"

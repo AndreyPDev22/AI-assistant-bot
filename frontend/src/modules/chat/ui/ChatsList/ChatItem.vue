@@ -140,12 +140,16 @@ const chatActions = computed(() => [
 
     color: inherit;
     text-decoration: none;
+    border-radius: 30px;
+
+    .chat--opened & {
+      border-radius: 14px 14px 0 0;
+    }
 
     &:hover,
     .chat--opened &,
     .chat:has(.chat__actions-close:hover, .chat__menu-btn:hover) & {
       background-color: var(--color-pink-125);
-      border-radius: 30px;
     }
 
     &.router-link-active {

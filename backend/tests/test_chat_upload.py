@@ -35,7 +35,7 @@ def chat_api():
         table.__table__.create(engine)
     app = FastAPI()
     app.include_router(router)
-    user = SimpleNamespace(id=uuid4())
+    user = SimpleNamespace(id=uuid4(), language="en")
     app.dependency_overrides[get_current_user] = lambda: user
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
     ask = AsyncMock(return_value={"answer": "OK"})
@@ -57,11 +57,14 @@ def test_upload_and_followup(chat_api):
     result = client.post(path + "/messages/upload", files={"files": upload})
     assert result.status_code == HTTP_201_CREATED, result.text
     expected = [{"name": upload[0], "content": "lesson"}]
+    assert ask.await_args.kwargs["default_language"] == "en"
     assert ask.await_args.kwargs["attached_files"] == expected
     url = result.json()["data"]["files"][0]["url"]
     assert "lesson" not in client.get(path + "/messages").text
     assert client.get(url).content == upload[1]
+    user.language = "zh"
     client.post(path + "/messages", json={"text": "Explain"})
+    assert ask.await_args.kwargs["default_language"] == "zh"
     assert ask.await_args.kwargs["attached_files"] == [{**expected[0], "previous": True}]
     client.post(path + "/messages/upload", files={"files": ("new.txt", b"new", "text/plain")})
     assert ask.await_args.kwargs["attached_files"] == [{"name": "new.txt", "content": "new"}]

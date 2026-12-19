@@ -42,6 +42,7 @@ async def _generate_ai_reply(
     query: str,
     history: list[dict],
     attached_files: list[dict] | None,
+    default_language: str,
     brain,
     session_factory,
 ) -> None:
@@ -50,26 +51,35 @@ async def _generate_ai_reply(
             query=query,
             chat_history=history,
             attached_files=attached_files,
+            default_language=default_language,
         )
         files = None
         if ai_result.get("status") == "answered" and ai_result.get("source_url"):
             files = [
                 schemas.FileSchema(
                     id=str(ai_result.get("used_file_id") or "source"),
-                    name=ai_result.get("used_file_name") or "Источник",
+                    name=ai_result.get("source_label") or "📎",
                     url=ai_result["source_url"],
                 )
             ]
         reply_in = schemas.MessageCreate(
             sender_role="assistant",
-            text=ai_result.get("answer") or "Не удалось сформировать ответ.",
+            text=ai_result.get("answer") or {
+                "ru": "Не удалось сформировать ответ.",
+                "en": "Unable to generate a reply.",
+                "zh": "无法生成回复。",
+            }[default_language],
             files=files,
         )
     except Exception:
         logger.exception("Ошибка при генерации ответа AIBrain")
         reply_in = schemas.MessageCreate(
             sender_role="assistant",
-            text="Извините, сервис ИИ сейчас перегружен. Попробуйте задать вопрос ещё раз через пару секунд.",
+            text={
+                "ru": "Сервис ИИ временно недоступен. Попробуйте ещё раз через несколько секунд.",
+                "en": "The AI service is temporarily unavailable. Please try again in a few seconds.",
+                "zh": "AI 服务暂时不可用，请稍后重试。",
+            }[default_language],
             files=None,
         )
 
@@ -208,6 +218,7 @@ def _submit(
             query=message_in.text,
             history=history,
             attached_files=attached_files or None,
+            default_language=current_user.language,
             brain=brain,
             session_factory=request.app.state.session_factory,
         )
