@@ -63,7 +63,7 @@ def my_photo(user: CurrentUser, storage: PhotoStorage):
     if user.photo_key is None:
         raise HTTPException(HTTP_404_NOT_FOUND, "Фото не загружено")
 
-    photo = storage.read_photo(user.photo_key)
+    photo = storage.read_object(user.photo_key)
 
     return Response(
         content=photo,

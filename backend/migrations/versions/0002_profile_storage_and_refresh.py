@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -67,7 +69,8 @@ def upgrade() -> None:
         for user in connection.execute(
             sa.text("SELECT id, photo FROM users WHERE photo IS NOT NULL")
         ):
-            key = storage.upload_photo(bytes(user.photo), user.id)
+            key = f"users/{user.id}/photos/{uuid4()}.webp"
+            storage.put_object(key, bytes(user.photo), "image/webp")
             uploaded.append(key)
             connection.execute(
                 sa.text("UPDATE users SET photo_key = :key WHERE id = :user_id"),
@@ -88,7 +91,7 @@ def upgrade() -> None:
         """)
     except Exception:
         for key in uploaded:
-            storage.delete_photo(key)
+            storage.delete_object(key)
         raise
 
 
@@ -99,7 +102,7 @@ def downgrade() -> None:
     for user in connection.execute(
         sa.text("SELECT id, photo_key FROM users WHERE photo_key IS NOT NULL")
     ):
-        photo = storage.read_photo(user.photo_key)
+        photo = storage.read_object(user.photo_key)
         connection.execute(
             sa.text("UPDATE users SET photo = :photo WHERE id = :user_id"),
             {"photo": photo, "user_id": user.id},

@@ -12,7 +12,7 @@ from app.core.database import create_session_factory
 from app.core.storage import S3PhotoStorage
 
 from app.users.models import User
-from app.users.photos import prepare_photo
+from app.users.photos import save_photo
 
 
 def migrate_photos(db: Session, storage: S3PhotoStorage) -> int:
@@ -21,11 +21,10 @@ def migrate_photos(db: Session, storage: S3PhotoStorage) -> int:
     ).all()
     converted = 0
     for user_id, old_key in photos:
-        original = storage.read_photo(old_key)
-        contents = prepare_photo(UploadFile(BytesIO(original)))
-        if not contents:
+        original = storage.read_object(old_key)
+        new_key = save_photo(UploadFile(BytesIO(original)), user_id, storage)
+        if not new_key:
             continue
-        new_key = storage.upload_photo(contents, user_id)
         try:
             # Keep a newer avatar if the user changed it during conversion.
             changed = db.scalar(
@@ -36,13 +35,13 @@ def migrate_photos(db: Session, storage: S3PhotoStorage) -> int:
             )
         except Exception:
             db.rollback()
-            storage.delete_photo(new_key)
+            storage.delete_object(new_key)
             raise
         db.commit()
         if changed is None:
-            storage.delete_photo(new_key)
+            storage.delete_object(new_key)
         else:
-            storage.delete_photo(old_key)
+            storage.delete_object(old_key)
             converted += 1
     return converted
 

@@ -71,9 +71,9 @@ def update_photo(db: Session, user: User, photo: UploadFile, storage: S3PhotoSto
     except Exception:
         db.rollback()
         if new_key:
-            storage.delete_photo(new_key)
+            storage.delete_object(new_key)
         raise
     if old_key:
-        storage.delete_photo(old_key)
+        storage.delete_object(old_key)
     db.refresh(user)
     return user

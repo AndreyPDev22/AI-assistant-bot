@@ -16,4 +16,4 @@ export interface Message {
   files?: MessageFile[];
 }
 
-export type MessagePayload = Pick<Message, 'text' | 'files'>;
+export type MessagePayload = { text: string; files?: File[] };

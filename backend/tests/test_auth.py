@@ -308,7 +308,7 @@ def test_profile_photo_is_resized_and_private(client, app, registration):
         user = db.get(User, UUID(response.json()["data"]["id"]))
         assert user.photo_key.startswith(f"users/{user.id}/photos/")
         assert user.photo_key.endswith(".webp")
-        contents = app.state.photo_storage.read_photo(user.photo_key)
+        contents = app.state.photo_storage.read_object(user.photo_key)
     assert photo.content == contents
     with Image.open(BytesIO(contents)) as decoded:
         assert decoded.size == (512, 341)

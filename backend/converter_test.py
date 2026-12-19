@@ -1,11 +1,11 @@
-import io
 from fastapi import FastAPI, File, UploadFile
-from converter import file_to_str
+
+from app.chats.service import extract_text
 
 app = FastAPI()
 
 @app.post("/convert")
 async def convert(file: UploadFile =  File(...)):
-    return {"result": file_to_str(file, await file.read())}
+    return {"result": extract_text(file, await file.read())}
 
 # uvicorn converter_test:app --reload

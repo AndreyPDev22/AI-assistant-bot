@@ -1,7 +1,7 @@
 import { delay, http, HttpResponse } from 'msw';
 import snakecaseKeys from 'snakecase-keys';
 
-import { SenderRole, type Message, type MessagePayload } from '@/modules/message';
+import { SenderRole, type Message } from '@/modules/message';
 import type { Chat } from '@/modules/chat';
 
 import { MILLISECONDS_IN_DAY } from '@/shared/constants';
@@ -589,7 +589,7 @@ export const chatApiHandlers = [
     return HttpResponse.json(response);
   }),
 
-  http.post('/api/chats/:chatId/messages', async ({ params, request }) => {
+  http.post('/api/chats/:chatId/messages/:upload?', async ({ params, request }) => {
     const chatId = String(params.chatId);
     const messages = MOCK_CHAT_MESSAGES.get(chatId);
 
@@ -606,9 +606,20 @@ export const chatApiHandlers = [
       return HttpResponse.json(errorResponse, { status: APIResponseStatus.NOT_FOUND });
     }
 
-    const body = (await request.json().catch(() => {
-      return null;
-    })) as MessagePayload | null;
+    const form = params.upload ? await request.formData() : null;
+    const body: Pick<Message, 'text' | 'files'> | null = form
+      ? {
+          text: String(form.get('text') ?? ''),
+          files: form
+            .getAll('files')
+            .filter((file): file is File => typeof file !== 'string')
+            .map((file) => ({
+              id: crypto.randomUUID(),
+              name: file.name,
+              url: URL.createObjectURL(file),
+            })),
+        }
+      : ((await request.json().catch(() => null)) as Pick<Message, 'text' | 'files'> | null);
     const text = typeof body?.text === 'string' ? body.text : '';
 
     if (!text.trim() && !body?.files?.length) {

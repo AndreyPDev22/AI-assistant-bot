@@ -1,8 +1,6 @@
 import { ref, onBeforeUnmount, type Ref } from 'vue';
 import { toast } from 'vue3-toastify';
 
-import type { MessageFile } from '../model/message';
-
 export type VolumeLevel = 1 | 2 | 3 | 4 | 5;
 
 const VOLUME_THRESHOLDS = [0.03, 0.08, 0.15, 0.25];
@@ -12,20 +10,48 @@ const BYTE_SILENCE_VALUE = 128;
 const MIN_VISIBLE_BARS = 1;
 const VOLUME_TICK_INTERVAL_MS = 100;
 
+async function encodeVoice(recording: Blob) {
+  const sampleRate = 44100;
+  const decoder = new OfflineAudioContext(1, 1, sampleRate);
+  const [{ Mp3Encoder }, audio] = await Promise.all([
+    import('@breezystack/lamejs'),
+    recording.arrayBuffer().then((data) => decoder.decodeAudioData(data)),
+  ]);
+  const encoder = new Mp3Encoder(1, sampleRate, 96);
+  const channels = Array.from({ length: audio.numberOfChannels }, (_, i) =>
+    audio.getChannelData(i),
+  );
+  const frames: BlobPart[] = [];
+  const blockSize = 1152;
+  for (let offset = 0; offset < audio.length; offset += blockSize) {
+    const pcm = new Int16Array(Math.min(blockSize, audio.length - offset));
+    for (let i = 0; i < pcm.length; i++) {
+      let sum = 0;
+      for (const channel of channels) sum += channel[offset + i]!;
+      pcm[i] = Math.max(-1, Math.min(1, sum / channels.length)) * 32767;
+    }
+    frames.push(new Uint8Array(encoder.encodeBuffer(pcm)));
+  }
+  frames.push(new Uint8Array(encoder.flush()));
+  return new File(frames, 'voice-message.mp3', { type: 'audio/mpeg' });
+}
+
 export function useVoiceRecorder(
   volumesContainer: Readonly<Ref<HTMLElement | null>>,
-  onRecorded: (file: MessageFile) => void,
+  onRecorded: (file: File) => void,
 ) {
   let mediaRecorder: MediaRecorder | null = null;
   let mediaStream: MediaStream | null = null;
   let chunks: Blob[] = [];
   let audioContext: AudioContext | null = null;
   let volumeIntervalId = 0;
+  let disposed = false;
 
   const isRecording = ref(false);
   const volumeLevelsHistory = ref<VolumeLevel[]>([]);
 
   onBeforeUnmount(() => {
+    disposed = true;
     if (mediaRecorder) {
       mediaRecorder.onstop = null;
     }
@@ -77,19 +103,20 @@ export function useVoiceRecorder(
     }
   }
 
-  function onRecordingStop() {
-    const MIME_TYPE = 'audio/mp3';
-    const EXTENSION = 'mp3';
-
-    const blob = new Blob(chunks, { type: MIME_TYPE });
-
-    onRecorded({
-      id: crypto.randomUUID(),
-      name: `voice-message.${EXTENSION}`,
-      url: URL.createObjectURL(blob),
-    });
-
+  async function onRecordingStop() {
+    const recording = new Blob(chunks);
+    chunks = [];
     releaseMicrophone();
+    try {
+      const file = await encodeVoice(recording);
+      if (!disposed) {
+        onRecorded(file);
+      }
+    } catch {
+      if (!disposed) {
+        toast.error('Не удалось преобразовать запись в MP3');
+      }
+    }
   }
 
   function releaseMicrophone() {

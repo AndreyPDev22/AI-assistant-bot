@@ -8,6 +8,5 @@ __pycache__/
 .env
 *.jsonl
 tests/
-converter.py
 converter_requirements.txt
 converter_test.py

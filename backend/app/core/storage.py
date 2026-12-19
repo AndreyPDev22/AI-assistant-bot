@@ -1,12 +1,11 @@
 import logging
 from typing import Annotated
-from uuid import UUID, uuid4
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import Depends, HTTPException, Request
-from starlette.status import HTTP_503_SERVICE_UNAVAILABLE
+from starlette.status import HTTP_404_NOT_FOUND, HTTP_503_SERVICE_UNAVAILABLE
 
 from app.core.config import Settings
 
@@ -27,7 +26,7 @@ class S3PhotoStorage:
     def client(self):
         if not self.settings.s3_bucket:
             raise HTTPException(
-                HTTP_503_SERVICE_UNAVAILABLE, "Хранилище фото пока не настроено"
+                HTTP_503_SERVICE_UNAVAILABLE, "Хранилище файлов пока не настроено"
             )
         if self._client is None:
             self._client = boto3.client(
@@ -54,7 +53,7 @@ class S3PhotoStorage:
             self.client.head_bucket(Bucket=self.settings.s3_bucket)
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code")
-            if code in ("404", "NoSuchBucket", "NotFound"):
+            if code in (str(HTTP_404_NOT_FOUND), "NoSuchBucket", "NotFound"):
                 try:
                     self.client.create_bucket(Bucket=self.settings.s3_bucket)
                     logger.info("Created S3 bucket %s", self.settings.s3_bucket)
@@ -75,22 +74,20 @@ class S3PhotoStorage:
             ) from exc
         self._bucket_ready = True
 
-    def upload_photo(self, contents: bytes, user_id: UUID) -> str:
+    def put_object(self, key: str, contents: bytes, content_type: str) -> None:
         self._ensure_bucket()
-        key = f"users/{user_id}/photos/{uuid4()}.webp"
         try:
             self.client.put_object(
                 Bucket=self.settings.s3_bucket,
                 Key=key,
                 Body=contents,
-                ContentType=photo_content_type(key),
+                ContentType=content_type,
                 CacheControl="private, no-store",
             )
         except (BotoCoreError, ClientError) as exc:
             raise HTTPException(
-                HTTP_503_SERVICE_UNAVAILABLE, f"Не удалось сохранить фото: {exc}"
+                HTTP_503_SERVICE_UNAVAILABLE, "Не удалось сохранить файл"
             ) from exc
-        return key
 
     def photo_url(self, key: str) -> str:
         self._ensure_bucket()
@@ -110,7 +107,7 @@ class S3PhotoStorage:
                 HTTP_503_SERVICE_UNAVAILABLE, "Не удалось получить ссылку на фото"
             ) from exc
 
-    def read_photo(self, key: str) -> bytes:
+    def read_object(self, key: str) -> bytes:
         self._ensure_bucket()
         try:
             result = self.client.get_object(Bucket=self.settings.s3_bucket, Key=key)
@@ -118,14 +115,14 @@ class S3PhotoStorage:
                 return body.read()
         except (BotoCoreError, ClientError) as exc:
             raise HTTPException(
-                HTTP_503_SERVICE_UNAVAILABLE, "Не удалось прочитать фото"
+                HTTP_503_SERVICE_UNAVAILABLE, "Не удалось прочитать файл"
             ) from exc
 
-    def delete_photo(self, key: str) -> None:
+    def delete_object(self, key: str) -> None:
         try:
             self.client.delete_object(Bucket=self.settings.s3_bucket, Key=key)
         except (BotoCoreError, ClientError, HTTPException) as exc:
-            logger.error("Photo cleanup failed: %s", type(exc).__name__)
+            logger.error("Object cleanup failed: %s", type(exc).__name__)
 
     def close(self) -> None:
         if self._client is not None:

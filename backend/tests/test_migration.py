@@ -129,17 +129,17 @@ def test_partial_photo_migration_cleans_uploaded_objects(
     add_legacy_user(connection, b"second-photo", email="legacy2@example.com")
     migration = load_migration("0002_profile_storage_and_refresh.py")
     monkeypatch.setattr(migration, "get_settings", lambda: test_settings)
-    original = migration.S3PhotoStorage.upload_photo
+    original = migration.S3PhotoStorage.put_object
     calls = 0
 
-    def fail_second_upload(self, contents, user_id):
+    def fail_second_upload(self, key, contents, content_type):
         nonlocal calls
         calls += 1
         if calls == 2:
             raise HTTPException(HTTP_503_SERVICE_UNAVAILABLE, "Unavailable")
-        return original(self, contents, user_id)
+        return original(self, key, contents, content_type)
 
-    monkeypatch.setattr(migration.S3PhotoStorage, "upload_photo", fail_second_upload)
+    monkeypatch.setattr(migration.S3PhotoStorage, "put_object", fail_second_upload)
     savepoint = connection.begin_nested()
     with pytest.raises(HTTPException):
         migration.upgrade()
