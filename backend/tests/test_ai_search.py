@@ -107,6 +107,17 @@ def test_source_uses_answer_language(brain):
     assert result["used_file_name"] == "Правила.pdf"
 
 
+@pytest.mark.parametrize("used_id", [None, "unknown"])
+def test_no_fallback_to_unrelated_document(brain, used_id):
+    response = {"status": "answered", "answer": "https://mosrasp.ru/", "used_file_id": used_id}
+    brain._generate_with_retry = AsyncMock(return_value=SimpleNamespace(text=json.dumps(response)))
+    docs = [{"id": "1", "title": "АНГЛИЙСКИЙ ЯЗЫК", "source_url": "https://example.org"}]
+    result = asyncio.run(brain.ask("Где расписание?", documents=docs))
+    assert result["answer"] == response["answer"]
+    assert result["source_url"] is None
+    assert result["used_file_id"] is None
+
+
 def test_file_only_language(brain):
     brain._generate_with_retry = AsyncMock(return_value=SimpleNamespace(text="{}"))
     files = [{"content": "Where is the library?"}]

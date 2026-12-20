@@ -130,8 +130,9 @@ class AIBrain:
 
         if result.get("status") == "answered" and documents:
             used_id = result.get("used_file_id")
-            fallback = None if clean_attachments else documents[0]
-            matched = next((d for d in documents if d["id"] == used_id), fallback)
+            matched = next((d for d in documents if used_id and d["id"] == used_id), None)
+            if not matched:
+                result.update(used_file_id=None, used_file_name=None, source_label=None, source_url=None)
 
             if matched and matched.get("source_url"):
                 source_url = matched["source_url"]

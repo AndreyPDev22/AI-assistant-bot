@@ -24,10 +24,12 @@ export const useUserStore = defineStore('auth', () => {
     const nameParts = [];
 
     if (user.value?.lastName) {
-      nameParts.push(user.value.lastName);
+      const lastName = user.value.lastName;
+      nameParts.push(lastName.length < 15 ? lastName : lastName.slice(0, 15) + '...');
     }
     if (user.value?.firstName) {
-      nameParts.push(user.value.firstName);
+      const firstName = user.value.firstName;
+      nameParts.push(firstName.length < 15 ? firstName : firstName.slice(0, 15) + '...');
     }
 
     const fullName = nameParts.join(' ');
