@@ -4,6 +4,7 @@ export default {
   },
   chats: {
     enterRequest: 'Enter your request...',
+    guestStorage: 'Guest chats and files are saved only in this browser.',
     createChat: 'New chat',
     addToFavorite: 'Add chat to favorites',
     deleteFromFavorite: 'Remove chat from favorites',

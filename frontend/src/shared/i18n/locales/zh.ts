@@ -4,6 +4,7 @@ export default {
   },
   chats: {
     enterRequest: '请输入您的请求...',
+    guestStorage: '访客聊天记录和文件仅保存在此浏览器中。',
     createChat: '新聊天',
     addToFavorite: '将聊天添加到收藏夹',
     deleteFromFavorite: '从收藏夹中移除聊天',

@@ -1,8 +1,15 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+MAX_GUEST_MESSAGE_LENGTH = 8000
+
+
+class HistoryEntry(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=MAX_GUEST_MESSAGE_LENGTH)
 
 
 class FileSchema(BaseModel):

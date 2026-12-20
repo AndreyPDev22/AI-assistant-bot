@@ -121,9 +121,7 @@ def extract_text(upload: UploadFile, data: bytes) -> str:
     return file_to_str(upload, data)
 
 
-def store_upload(
-    storage: S3PhotoStorage, user_id: UUID, chat_id: UUID, upload: UploadFile
-) -> models.Attachment:
+def read_upload(upload: UploadFile) -> tuple[str, bytes, str]:
     name = (upload.filename or "").replace("\\", "/").split("/")[-1].strip()
     if not name or len(name) > 255 or any(ord(c) < 32 for c in name):
         raise HTTPException(HTTP_400_BAD_REQUEST, "Недопустимое имя файла")
@@ -133,6 +131,13 @@ def store_upload(
     content = extract_text(upload, data).replace("\x00", "").strip()
     if len(content) > 1_000_000:
         raise HTTPException(HTTP_413_CONTENT_TOO_LARGE, "Слишком много текста в документе")
+    return name, data, content
+
+
+def store_upload(
+    storage: S3PhotoStorage, user_id: UUID, chat_id: UUID, upload: UploadFile
+) -> models.Attachment:
+    name, data, content = read_upload(upload)
     file_id = uuid4()
     key = f"users/{user_id}/chats/{chat_id}/{file_id}"
     storage.put_object(key, data, "application/octet-stream")

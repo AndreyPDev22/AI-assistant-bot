@@ -531,7 +531,99 @@ function pickAssistantReply() {
   return ASSISTANT_REPLIES[Math.floor(Math.random() * ASSISTANT_REPLIES.length)];
 }
 
+async function sendMessage(chatId: string, request: Request, upload: boolean) {
+  const messages = MOCK_CHAT_MESSAGES.get(chatId);
+
+  await delay(500);
+
+  if (!messages) {
+    const errorResponse: Envelope<null> = {
+      data: null,
+      error: {
+        code: APIResponseStatus.NOT_FOUND,
+        message: `Чат ${chatId} не найден`,
+      },
+    };
+    return HttpResponse.json(errorResponse, { status: APIResponseStatus.NOT_FOUND });
+  }
+
+  const form = upload ? await request.formData() : null;
+  const body: Pick<Message, 'text' | 'files'> | null = form
+    ? {
+        text: String(form.get('text') ?? ''),
+        files: form
+          .getAll('files')
+          .filter((file): file is File => typeof file !== 'string')
+          .map((file) => ({
+            id: crypto.randomUUID(),
+            name: file.name,
+            url: URL.createObjectURL(file),
+          })),
+      }
+    : ((await request.json().catch(() => null)) as Pick<Message, 'text' | 'files'> | null);
+  const text = typeof body?.text === 'string' ? body.text : '';
+
+  if (!text.trim() && !body?.files?.length) {
+    const errorResponse: Envelope<null> = {
+      data: null,
+      error: {
+        code: APIResponseStatus.UNPROCESSABLE_ENTITY,
+        message: 'Сообщение не может быть пустым',
+      },
+    };
+    return HttpResponse.json(errorResponse, { status: APIResponseStatus.UNPROCESSABLE_ENTITY });
+  }
+
+  const message: Message = {
+    id: crypto.randomUUID(),
+    senderRole: SenderRole.USER,
+    text,
+    ...(body?.files?.length ? { files: body.files } : {}),
+  };
+
+  messages.push(message);
+
+  const chat = MOCK_CHATS.find((mockChat) => {
+    return mockChat.id === chatId;
+  });
+  if (chat) {
+    chat.updatedAt = new Date().toISOString();
+    sortMockChats();
+  }
+
+  void (async () => {
+    const attempts = randomAttempts();
+    await waitAssistant(attempts);
+
+    messages.push({
+      id: crypto.randomUUID(),
+      senderRole: SenderRole.ASSISTANT,
+      text: pickAssistantReply() || 'Не понял вопрос',
+    });
+
+    if (chat) {
+      chat.updatedAt = new Date().toISOString();
+      sortMockChats();
+    }
+  })();
+
+  const response: Envelope<unknown> = {
+    data: snakecaseKeys({ ...message }, { deep: true }),
+    error: null,
+  };
+
+  return HttpResponse.json(response, { status: APIResponseStatus.CREATED });
+}
+
 export const chatApiHandlers = [
+  http.post('/api/chats/guest', async () => {
+    await delay(500);
+    return HttpResponse.json({
+      data: { senderRole: SenderRole.ASSISTANT, text: pickAssistantReply() || 'Не понял вопрос' },
+      error: null,
+    });
+  }),
+
   http.get('/api/chats', async () => {
     await delay(500);
 
@@ -589,89 +681,12 @@ export const chatApiHandlers = [
     return HttpResponse.json(response);
   }),
 
-  http.post('/api/chats/:chatId/messages/:upload?', async ({ params, request }) => {
-    const chatId = String(params.chatId);
-    const messages = MOCK_CHAT_MESSAGES.get(chatId);
+  http.post('/api/chats/:chatId/messages', ({ params, request }) => {
+    return sendMessage(String(params.chatId), request, false);
+  }),
 
-    await delay(500);
-
-    if (!messages) {
-      const errorResponse: Envelope<null> = {
-        data: null,
-        error: {
-          code: APIResponseStatus.NOT_FOUND,
-          message: `Чат ${chatId} не найден`,
-        },
-      };
-      return HttpResponse.json(errorResponse, { status: APIResponseStatus.NOT_FOUND });
-    }
-
-    const form = params.upload ? await request.formData() : null;
-    const body: Pick<Message, 'text' | 'files'> | null = form
-      ? {
-          text: String(form.get('text') ?? ''),
-          files: form
-            .getAll('files')
-            .filter((file): file is File => typeof file !== 'string')
-            .map((file) => ({
-              id: crypto.randomUUID(),
-              name: file.name,
-              url: URL.createObjectURL(file),
-            })),
-        }
-      : ((await request.json().catch(() => null)) as Pick<Message, 'text' | 'files'> | null);
-    const text = typeof body?.text === 'string' ? body.text : '';
-
-    if (!text.trim() && !body?.files?.length) {
-      const errorResponse: Envelope<null> = {
-        data: null,
-        error: {
-          code: APIResponseStatus.UNPROCESSABLE_ENTITY,
-          message: 'Сообщение не может быть пустым',
-        },
-      };
-      return HttpResponse.json(errorResponse, { status: APIResponseStatus.UNPROCESSABLE_ENTITY });
-    }
-
-    const message: Message = {
-      id: crypto.randomUUID(),
-      senderRole: SenderRole.USER,
-      text,
-      ...(body?.files?.length ? { files: body.files } : {}),
-    };
-
-    messages.push(message);
-
-    const chat = MOCK_CHATS.find((mockChat) => {
-      return mockChat.id === chatId;
-    });
-    if (chat) {
-      chat.updatedAt = new Date().toISOString();
-      sortMockChats();
-    }
-
-    void (async () => {
-      const attempts = randomAttempts();
-      await waitAssistant(attempts);
-
-      messages.push({
-        id: crypto.randomUUID(),
-        senderRole: SenderRole.ASSISTANT,
-        text: pickAssistantReply() || 'Не понял вопрос',
-      });
-
-      if (chat) {
-        chat.updatedAt = new Date().toISOString();
-        sortMockChats();
-      }
-    })();
-
-    const response: Envelope<unknown> = {
-      data: snakecaseKeys({ ...message }, { deep: true }),
-      error: null,
-    };
-
-    return HttpResponse.json(response, { status: APIResponseStatus.CREATED });
+  http.post('/api/chats/:chatId/messages/upload', ({ params, request }) => {
+    return sendMessage(String(params.chatId), request, true);
   }),
 
   http.patch('/api/chats/:chatId/favorite', async ({ params }) => {

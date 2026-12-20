@@ -12,7 +12,7 @@
           v-if="chatId"
           :key="chatId"
           :chat-id
-          :is-awaiting-assistant
+          :is-awaiting-assistant="isAwaitingAssistant || replyPending"
         />
         <template #fallback>
           <p>Загрузка сообщений...</p>
@@ -31,9 +31,15 @@
     <MessageInput
       ref="messageInput"
       class="chat__input"
-      :is-disabled="isSendingMessage"
+      :is-disabled="isSendingMessage || replyPending"
       @send="sendMessage"
     />
+    <p
+      v-if="!user"
+      class="chat__guest"
+    >
+      {{ $t('chats.guestStorage') }}
+    </p>
   </div>
 </template>
 
@@ -47,6 +53,7 @@ import { MessageInput, SenderRole, type Message, type MessagePayload } from '@/m
 import { AppNotifications, useUserStore } from '@/modules/user';
 
 import { getErrorMessage } from '@/shared/api/client';
+import { MAX_GUEST_MESSAGE_LENGTH } from '@/shared/constants';
 
 import { useChatStore } from '../model/store';
 import { RouteNames } from '../routes';
@@ -75,6 +82,7 @@ const isMessagesLoaded = ref(false);
 const isSendingMessage = ref(false);
 const isAwaitingAssistant = ref(false);
 
+const replyPending = computed(() => !!chatId && chatStore.pendingReplies.has(chatId));
 const isEmptyMessagesList = computed(() => {
   return !chatId || (isMessagesLoaded.value && !chatStore.messages.length);
 });
@@ -172,6 +180,15 @@ function startPolling(targetChatId: string, knownAssistantIds: Set<string>) {
 }
 
 async function sendMessage(payload: MessagePayload) {
+  if (!payload.text.trim() && !payload.files?.length) {
+    return;
+  }
+
+  if (!user.value && payload.text.length > MAX_GUEST_MESSAGE_LENGTH) {
+    toast.error(`Сократите сообщение до ${MAX_GUEST_MESSAGE_LENGTH} символов`);
+    return;
+  }
+
   const sentChatId = chatId;
 
   isSendingMessage.value = true;
@@ -201,7 +218,9 @@ async function sendMessage(payload: MessagePayload) {
       .map((message) => message.id),
   );
 
-  startPolling(response.chatId, knownAssistantIds);
+  if (user.value) {
+    startPolling(response.chatId, knownAssistantIds);
+  }
 }
 
 async function scrollToBottom() {
@@ -277,6 +296,11 @@ async function onMessagesResolved() {
   &__input {
     margin-top: auto;
     flex-shrink: 0;
+  }
+
+  &__guest {
+    font-size: var(--font-size-sm);
+    text-align: center;
   }
 
   &--empty {

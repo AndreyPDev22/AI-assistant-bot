@@ -1,10 +1,11 @@
-import type { Message, MessagePayload } from '@/modules/message';
+import type { Message } from '@/modules/message';
 
 import { apiRequest } from '@/shared/api/client';
 
 import type { Chat } from '../model/chat';
+import type { ChatRepository } from './repository';
 
-export const chatApi = {
+export const chatApi: ChatRepository = {
   getChats: () => {
     return apiRequest<Chat[]>('/api/chats');
   },
@@ -17,7 +18,8 @@ export const chatApi = {
     return apiRequest<Message[]>(`/api/chats/${chatId}/messages`);
   },
 
-  sendMessage: (chatId: string, payload: MessagePayload) => {
+  async sendMessage(target, payload) {
+    const chatId = typeof target === 'string' ? target : target.id;
     const path = `/api/chats/${chatId}/messages`;
     if (payload.files?.length) {
       const body = new FormData();
@@ -25,13 +27,15 @@ export const chatApi = {
       for (const file of payload.files) {
         body.append('files', file);
       }
-      return apiRequest<Message>(`${path}/upload`, { method: 'POST', body });
+      const message = await apiRequest<Message>(`${path}/upload`, { method: 'POST', body });
+      return { message };
     }
-    return apiRequest<Message>(path, {
+    const message = await apiRequest<Message>(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    return { message };
   },
 
   toggleFavorite: (chatId: string) => {

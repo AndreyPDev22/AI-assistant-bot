@@ -1,4 +1,5 @@
 {
+  "plugins": ["prettier-plugin-curly"],
   "semi": true,
   "singleQuote": true,
   "bracketSpacing": true,

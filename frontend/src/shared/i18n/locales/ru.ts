@@ -4,6 +4,7 @@ export default {
   },
   chats: {
     enterRequest: 'Введите запрос...',
+    guestStorage: 'Гостевые чаты и файлы сохраняются только в этом браузере.',
     createChat: 'Новый чат',
     addToFavorite: 'Добавить чат в избранное',
     deleteFromFavorite: 'Удалить чат из избранного',

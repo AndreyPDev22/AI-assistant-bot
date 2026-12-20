@@ -1,6 +1,7 @@
+import asyncio
 import logging
 from collections.abc import Sequence
-from typing import List
+from typing import List, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -14,12 +15,18 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 from starlette.status import (
+    HTTP_200_OK,
     HTTP_201_CREATED,
     HTTP_204_NO_CONTENT,
     HTTP_404_NOT_FOUND,
     HTTP_413_CONTENT_TOO_LARGE,
+    HTTP_422_UNPROCESSABLE_CONTENT,
+    HTTP_429_TOO_MANY_REQUESTS,
+    HTTP_503_SERVICE_UNAVAILABLE,
 )
 
 from app.core.database import DBSession
@@ -37,15 +44,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/chats", tags=["chats"])
 
 
-async def _generate_ai_reply(
-    chat_id: UUID,
+async def _build_reply(
     query: str,
     history: list[dict],
     attached_files: list[dict] | None,
     default_language: str,
     brain,
-    session_factory,
-) -> None:
+) -> schemas.MessageCreate:
     try:
         ai_result = await brain.ask(
             query=query,
@@ -83,9 +88,57 @@ async def _generate_ai_reply(
             files=None,
         )
 
+    return reply_in
+
+
+async def _generate_ai_reply(
+    chat_id: UUID, query: str, history: list[dict], attached_files: list[dict] | None,
+    default_language: str, brain, session_factory,
+) -> None:
+    reply_in = await _build_reply(query, history, attached_files, default_language, brain)
     with session_factory() as bg_db:
         if bg_db.get(models.Chat, chat_id):
             service.add_message(bg_db, chat_id, reply_in)
+
+
+@router.post("/guest", response_model=Envelope[schemas.MessageBase], status_code=HTTP_200_OK)
+async def guest_reply(
+    request: Request,
+    text: str = Form("", max_length=schemas.MAX_GUEST_MESSAGE_LENGTH),
+    history: str = Form("[]", max_length=100_000),
+    language: Literal["ru", "en", "zh"] = Form("ru"),
+    files: list[UploadFile] | None = None,
+):
+    if not text.strip() and not files:
+        raise HTTPException(
+            HTTP_422_UNPROCESSABLE_CONTENT, "Введите сообщение или прикрепите файл"
+        )
+    if files and len(files) > MAX_ATTACHMENTS:
+        raise HTTPException(HTTP_413_CONTENT_TOO_LARGE, "Можно прикрепить до 5 файлов")
+    try:
+        entries = TypeAdapter(list[schemas.HistoryEntry]).validate_json(history)
+    except ValidationError as exc:
+        raise HTTPException(HTTP_422_UNPROCESSABLE_CONTENT, "Некорректная история чата") from exc
+    if len(entries) > 10:
+        raise HTTPException(HTTP_422_UNPROCESSABLE_CONTENT, "Можно передать до 10 сообщений")
+
+    state = request.app.state
+    brain = getattr(state, "brain", None)
+    if brain is None:
+        raise HTTPException(HTTP_503_SERVICE_UNAVAILABLE, "Сервис ИИ временно недоступен")
+    if not hasattr(state, "guest_slots"):
+        state.guest_slots = asyncio.Semaphore(4)
+    if state.guest_slots.locked():
+        raise HTTPException(HTTP_429_TOO_MANY_REQUESTS, "Сервис занят. Попробуйте чуть позже")
+    async with state.guest_slots:
+        attachments = []
+        for upload in files or []:
+            name, _, content = await run_in_threadpool(service.read_upload, upload)
+            attachments.append({"name": name, "content": content})
+        reply = await _build_reply(
+            text, [entry.model_dump() for entry in entries], attachments or None, language, brain
+        )
+        return Envelope(data=reply)
 
 
 @router.get("", response_model=Envelope[List[schemas.ChatOut]])

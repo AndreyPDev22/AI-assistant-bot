@@ -103,12 +103,8 @@ const userStore = useUserStore();
 
 watch(
   () => userStore.user?.id,
-  async (id) => {
+  async () => {
     openedChatId.value = null;
-
-    if (!id) {
-      return;
-    }
 
     try {
       await chatStore.fetchChats();

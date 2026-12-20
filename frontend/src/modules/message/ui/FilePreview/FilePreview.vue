@@ -1,9 +1,9 @@
 <template>
   <div class="file">
     <a
-      :href="file.url"
+      :href="url"
       class="file__link"
-      download
+      :download="file.name"
     >
       <div class="file__info">
         <img
@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 
 import type { MessageFile } from '../../model/message';
 import { getPdfPreview } from '../../lib/pdfPreview';
@@ -68,15 +68,27 @@ const extension = computed(() => {
 });
 const isPdf = computed(() => extension.value === PDF_EXTENSION);
 const isImage = computed(() => IMAGE_EXTENSIONS.includes(extension.value));
-const previewSrc = computed(() => (isImage.value ? file.url : pdfPreview.value) || BASE_FILE_IMAGE);
+const localUrl = computed(() => file.localFile && URL.createObjectURL(file.localFile));
+const url = computed(() => localUrl.value || file.url);
+const previewSrc = computed(
+  () => (isImage.value ? url.value : pdfPreview.value) || BASE_FILE_IMAGE,
+);
 
 onMounted(async () => {
-  if (!isPdf.value) return;
+  if (!isPdf.value) {
+    return;
+  }
 
   try {
-    pdfPreview.value = await getPdfPreview(file.url);
+    pdfPreview.value = await getPdfPreview(url.value);
   } catch {
     // Превью недоступно — остаётся иконка по умолчанию
+  }
+});
+
+onBeforeUnmount(() => {
+  if (localUrl.value) {
+    URL.revokeObjectURL(localUrl.value);
   }
 });
 </script>

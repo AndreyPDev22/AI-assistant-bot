@@ -7,6 +7,7 @@ export type MessageFile = {
   id: string;
   name: string;
   url: string;
+  localFile?: File;
 };
 
 export interface Message {
